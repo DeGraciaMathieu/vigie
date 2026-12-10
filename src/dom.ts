@@ -76,6 +76,47 @@ export function isMod(event: KeyboardEvent | MouseEvent): boolean {
 
 let toastTimer: number | undefined;
 
+export interface MenuItem {
+  label: string;
+  disabled?: boolean;
+  run: () => void;
+}
+
+/** Menu contextuel sous la souris ; se ferme au choix, au clic ailleurs ou avec Échap. */
+export function contextMenu(event: MouseEvent, items: MenuItem[]): void {
+  event.preventDefault();
+  document.querySelector(".context-menu")?.remove();
+  const menu = h("div", { class: "context-menu", role: "menu" });
+  const close = () => {
+    menu.remove();
+    document.removeEventListener("pointerdown", onPointerDown);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("blur", close);
+  };
+  const onPointerDown = (pointerEvent: PointerEvent) => {
+    if (!menu.contains(pointerEvent.target as Node)) close();
+  };
+  const onKeyDown = (keyEvent: KeyboardEvent) => {
+    if (keyEvent.key === "Escape") close();
+  };
+  for (const item of items) {
+    const button = h("button", { class: "menu-option", role: "menuitem", disabled: item.disabled }, item.label);
+    button.addEventListener("click", () => {
+      close();
+      item.run();
+    });
+    menu.append(button);
+  }
+  document.body.append(menu);
+  // Le menu reste dans la fenêtre même quand on clique près d'un bord.
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(event.clientX, window.innerWidth - width - 4)}px`;
+  menu.style.top = `${Math.min(event.clientY, window.innerHeight - height - 4)}px`;
+  document.addEventListener("pointerdown", onPointerDown);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("blur", close);
+}
+
 export function toast(message: string): void {
   let element = document.querySelector<HTMLElement>(".toast");
   if (!element) {

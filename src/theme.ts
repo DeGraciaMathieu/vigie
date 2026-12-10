@@ -35,6 +35,10 @@ export const vigieTheme = EditorView.theme(
       color: "var(--text)",
       padding: "4px 8px",
     },
+    "&.cm-merge-b .cm-changedLine": { backgroundColor: "var(--diff-added-line)" },
+    "&.cm-merge-b .cm-changedText": { background: "var(--diff-added-text)" },
+    ".cm-deletedChunk": { backgroundColor: "var(--diff-deleted-line)", paddingLeft: "0" },
+    ".cm-deletedChunk .cm-deletedText": { background: "var(--diff-deleted-text)" },
     ".cm-button": {
       backgroundImage: "none",
       backgroundColor: "var(--bg-hover)",

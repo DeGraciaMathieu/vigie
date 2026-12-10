@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -11,9 +11,10 @@ import {
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { defaultKeymap } from "@codemirror/commands";
+import { unifiedMergeView } from "@codemirror/merge";
 import { api, type FileChange, type Hunk } from "./api";
 import { changeMarkers } from "./changegutter";
-import { basename, formatSize, h, isMod } from "./dom";
+import { basename, contextMenu, formatSize, h, isMod, toast } from "./dom";
 import { languageFor } from "./languages";
 import { vigieHighlight, vigieTheme } from "./theme";
 
@@ -29,6 +30,10 @@ export interface Tab {
   state: EditorState | null;
   message?: string;
   scrollTop: number;
+  /** Version de la base, lue à la première demande ; null si elle n'est pas lisible. */
+  original?: string | null;
+  /** L'ancien code est intercalé dans l'état de l'onglet. */
+  diffShown: boolean;
 }
 
 export interface Location {
@@ -76,6 +81,8 @@ export class CodeViewer {
   private order: string[] = [];
   private active: Tab | null = null;
   private readonly baseExtensions: Extension[];
+  private readonly diff = new Compartment();
+  private showOriginal = false;
 
   constructor(
     private readonly tabBar: HTMLElement,
@@ -172,6 +179,17 @@ export class CodeViewer {
     return { index, total: tab.hunks.length };
   }
 
+  /** Un fichier modifié sur la branche, encore présent et affichable, peut montrer son ancien code. */
+  canShowOriginal(tab: Tab): boolean {
+    return tab.state !== null && tab.change !== undefined && tab.change.status !== "deleted";
+  }
+
+  /** Intercale (ou retire) l'ancien code dans tous les onglets, à commencer par l'actif. */
+  setShowOriginal(value: boolean): void {
+    this.showOriginal = value;
+    if (this.active) void this.syncDiff(this.active);
+  }
+
   /** Relit le fichier actif sur le disque (après un passage de l'agent), en gardant la position. */
   async reload(): Promise<void> {
     const current = this.active;
@@ -209,6 +227,33 @@ export class CodeViewer {
     this.renderTabs();
   }
 
+  /** Garde seulement les onglets `kept` ; si l'onglet actif disparaît, `path` prend sa place. */
+  private keepOnly(kept: string[], path: string): void {
+    for (const closed of this.order.filter((other) => !kept.includes(other))) this.tabs.delete(closed);
+    this.order = kept;
+    if (this.active && !this.tabs.has(this.active.path)) {
+      this.active = null;
+      this.activate(this.tabs.get(path)!);
+      return;
+    }
+    this.renderTabs();
+  }
+
+  private showTabMenu(event: MouseEvent, path: string): void {
+    const index = this.order.indexOf(path);
+    contextMenu(event, [
+      { label: "Fermer", run: () => this.close(path) },
+      { label: "Fermer les autres", disabled: this.order.length === 1, run: () => this.keepOnly([path], path) },
+      {
+        label: "Fermer à droite",
+        disabled: index === this.order.length - 1,
+        run: () => this.keepOnly(this.order.slice(0, index + 1), path),
+      },
+      { label: "Fermer à gauche", disabled: index === 0, run: () => this.keepOnly(this.order.slice(index), path) },
+      { label: "Tout fermer", run: () => this.closeAll() },
+    ]);
+  }
+
   closeAll(): void {
     this.tabs.clear();
     this.order = [];
@@ -242,6 +287,7 @@ export class CodeViewer {
         message: file.binary
           ? `${basename(path)} est un fichier binaire : il n'est pas affiché.`
           : `${basename(path)} pèse ${formatSize(file.size)} : trop lourd pour l'aperçu.`,
+        diffShown: false,
       };
     }
     const [languageExtension, hunks] = await Promise.all([
@@ -251,9 +297,40 @@ export class CodeViewer {
     const doc = EditorState.create({ doc: file.content }).doc;
     const state = EditorState.create({
       doc,
-      extensions: [this.baseExtensions, languageExtension, changeMarkers(doc, hunks, deleted)],
+      extensions: [this.baseExtensions, languageExtension, changeMarkers(doc, hunks, deleted), this.diff.of([])],
     });
-    return { path, language: language.name, size: file.size, change, hunks, state, scrollTop: 0 };
+    return { path, language: language.name, size: file.size, change, hunks, state, scrollTop: 0, diffShown: false };
+  }
+
+  /** Met l'onglet actif d'accord avec le choix « Ancien code », en lisant la base si besoin. */
+  private async syncDiff(tab: Tab): Promise<void> {
+    const wanted = this.showOriginal && this.canShowOriginal(tab);
+    if (tab.diffShown === wanted) return;
+    if (wanted && tab.original === undefined) {
+      tab.original = await this.loadOriginal(tab.change!);
+      // Le choix ou l'onglet ont pu changer pendant la lecture : on repart de l'état présent.
+      if (this.active === tab) await this.syncDiff(tab);
+      return;
+    }
+    if (wanted && tab.original === null) return;
+    tab.diffShown = wanted;
+    this.view.dispatch({
+      effects: this.diff.reconfigure(
+        wanted ? unifiedMergeView({ original: tab.original!, mergeControls: false, gutter: false }) : [],
+      ),
+    });
+  }
+
+  private async loadOriginal(change: FileChange): Promise<string | null> {
+    // Un fichier ajouté n'existe pas dans la base : tout son contenu est nouveau.
+    if (change.status === "added") return "";
+    try {
+      const file = await api.baseFile(change.oldPath ?? change.path);
+      return file.binary || file.tooLarge ? null : file.content;
+    } catch (error) {
+      toast(`Impossible de lire l'ancien code : ${error}`);
+      return null;
+    }
   }
 
   private activate(tab: Tab, restoreScroll = true): void {
@@ -278,6 +355,7 @@ export class CodeViewer {
     }
     this.renderTabs();
     this.callbacks.onActiveChange(tab);
+    void this.syncDiff(tab);
   }
 
   private goTo(location: Location): void {
@@ -317,6 +395,7 @@ export class CodeViewer {
         tab.addEventListener("auxclick", (event) => {
           if (event.button === 1) this.close(path);
         });
+        tab.addEventListener("contextmenu", (event) => this.showTabMenu(event, path));
         return tab;
       }),
     );

@@ -38,6 +38,10 @@
   --line-added: rgba(79, 191, 116, 0.07);
   --line-modified: rgba(61, 214, 196, 0.07);
   --line-deleted: rgba(229, 115, 126, 0.06);
+  --diff-added-line: rgba(79, 191, 116, 0.12);
+  --diff-added-text: rgba(79, 191, 116, 0.36);
+  --diff-deleted-line: rgba(229, 115, 126, 0.13);
+  --diff-deleted-text: rgba(229, 115, 126, 0.38);
   --editor-active-line: #141b23;
   --editor-selection: #24405a;
   --editor-selection-match: #1d2c3b;
@@ -95,6 +99,10 @@
   --line-added: rgba(63, 174, 106, 0.1);
   --line-modified: rgba(15, 143, 128, 0.08);
   --line-deleted: rgba(194, 54, 74, 0.07);
+  --diff-added-line: #e9f7ee;
+  --diff-added-text: #b4e3c4;
+  --diff-deleted-line: #fdecee;
+  --diff-deleted-text: #f6bcc3;
   --editor-active-line: #f0f4f7;
   --editor-selection: #cfe3f7;
   --editor-selection-match: #e3ecf4;
@@ -271,13 +279,17 @@ mark {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
+  z-index: 15;
+}
+
+.settings-menu,
+.context-menu {
   min-width: 160px;
   padding: 6px;
   background: var(--bg-float);
   border: 1px solid var(--border-float);
   border-radius: 8px;
   box-shadow: 0 12px 32px var(--shadow);
-  z-index: 15;
 }
 
 .settings-label {
@@ -288,7 +300,13 @@ mark {
   color: var(--text-muted);
 }
 
-.settings-option {
+.context-menu {
+  position: fixed;
+  z-index: 30;
+}
+
+.settings-option,
+.menu-option {
   display: block;
   width: 100%;
   padding: 6px 8px;
@@ -299,9 +317,15 @@ mark {
   color: var(--text-soft);
 }
 
-.settings-option:hover {
+.settings-option:hover,
+.menu-option:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+.menu-option:disabled {
+  color: var(--text-faint);
+  cursor: default;
 }
 
 .settings-option[aria-checked="true"] {
@@ -1299,6 +1323,30 @@ kbd {
   overflow: hidden;
 }
 
+.diff-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.diff-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.diff-toggle[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: transparent;
+  color: var(--accent-soft);
+}
+
 .change-nav {
   display: flex;
   align-items: center;
@@ -1384,6 +1432,12 @@ kbd {
 .cm-line-added { background: var(--line-added); }
 .cm-line-modified { background: var(--line-modified); }
 .cm-line-deleted-file { background: var(--line-deleted); }
+
+/* Avec l'ancien code affiché, la teinte du diff remplace celle des lignes changées. */
+.cm-merge-b .cm-line-added,
+.cm-merge-b .cm-line-modified {
+  background: transparent;
+}
 
 /* ---------------------------------------------------------------- écrans non Retina */
 

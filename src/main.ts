@@ -12,6 +12,7 @@ import { SearchPanel } from "./search";
 const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
 const THEME_KEY = "vigie.theme";
+const ORIGINAL_KEY = "vigie.showOriginal";
 const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
 // ---------------------------------------------------------------- mise en page
@@ -29,6 +30,7 @@ const ICONS = {
   down: '<path d="M6 9l6 6 6-6"/>',
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  diff: '<path d="M12 3v18"/><path d="M5 8h4M7 6v4"/><path d="M15 8h4"/><path d="M5 16h4"/><path d="M15 16h4M17 14v4"/>',
   branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/>',
 };
 
@@ -113,13 +115,17 @@ const nextChangeButton = withIcon(
   h("button", { class: "icon-button", title: "Changement suivant (⌥↓)", "aria-label": "Changement suivant" }),
   icon(ICONS.down, 14),
 );
+const diffToggle = withIcon(
+  h("button", { class: "diff-toggle", title: "Montrer l'ancien code au-dessus des lignes qui l'ont remplacé", "aria-pressed": "false", hidden: true }, "Ancien code"),
+  icon(ICONS.diff, 14),
+);
 const changePosition = h("span", { class: "change-position" });
 const changeNav = h("div", { class: "change-nav", hidden: true }, changePosition, previousChangeButton, nextChangeButton);
 const pathBar = h(
   "div",
   { class: "pathbar", hidden: true },
   breadcrumb,
-  h("div", { class: "pathbar-right" }, changeInfo, changeNav, reloadFileButton),
+  h("div", { class: "pathbar-right" }, changeInfo, diffToggle, changeNav, reloadFileButton),
 );
 const editorHost = h("div", { class: "editor-host", hidden: true });
 const welcome = h("div", { class: "welcome" });
@@ -335,6 +341,7 @@ function renderActive(tab: Tab | null): void {
   }
   changesPanel.setActive(tab?.path ?? null);
   renderChangeInfo(tab);
+  diffToggle.hidden = !tab || !viewer.canShowOriginal(tab);
   renderChangeNav();
   renderStatus(tab);
 }
@@ -397,7 +404,6 @@ function renderStatus(tab: Tab | null): void {
       ? [h("span", {}, `${changes.size} modifié${changes.size > 1 ? "s" : ""} depuis ${data.base}`)]
       : []),
     ...(fileCount !== null ? [h("span", {}, `${fileCount.toLocaleString("fr-FR")} fichiers`)] : []),
-    h("span", { class: "status-readonly" }, "Lecture seule : les changements passent par l'agent"),
   );
 }
 
@@ -533,6 +539,13 @@ function toggleSettings(open = settingsMenu.hidden): void {
   settingsButton.setAttribute("aria-expanded", String(open));
 }
 
+// ---------------------------------------------------------------- ancien code
+
+function setShowOriginal(value: boolean): void {
+  diffToggle.setAttribute("aria-pressed", String(value));
+  viewer.setShowOriginal(value);
+}
+
 // ---------------------------------------------------------------- événements
 
 openFolderButton.addEventListener("click", () => void chooseFolder());
@@ -556,6 +569,15 @@ refreshTreeButton.addEventListener("click", () => {
   void loadChanges();
 });
 reloadFileButton.addEventListener("click", () => void refreshChanges());
+diffToggle.addEventListener("click", () => {
+  const value = diffToggle.getAttribute("aria-pressed") !== "true";
+  setShowOriginal(value);
+  try {
+    localStorage.setItem(ORIGINAL_KEY, String(value));
+  } catch {
+    // stockage indisponible : le choix vaut pour cette session seulement
+  }
+});
 settingsButton.addEventListener("click", () => toggleSettings());
 themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
@@ -622,6 +644,11 @@ resizer.addEventListener("pointerdown", (event) => {
 // ---------------------------------------------------------------- démarrage
 
 applyTheme(loadTheme());
+try {
+  setShowOriginal(localStorage.getItem(ORIGINAL_KEY) === "true");
+} catch {
+  // stockage indisponible : l'ancien code reste masqué
+}
 renderActive(null);
 void (async () => {
   // Priorité au dossier passé en ligne de commande (`vigie .`), sinon le dernier ouvert.
