@@ -773,3 +773,369 @@ kbd {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* ---------------------------------------------------------------- changements Git */
+
+.status-added { --status: #9be3b0; }
+.status-modified { --status: #7fe6d9; }
+.status-deleted { --status: #f3a6ac; }
+.status-renamed { --status: #c4b5fd; }
+
+.status-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--status);
+  background: color-mix(in srgb, var(--status) 16%, transparent);
+}
+
+.status-text {
+  color: var(--status);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.change-stats {
+  display: inline-flex;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.stat-added { color: #9be3b0; }
+.stat-deleted { color: #f3a6ac; }
+
+.uncommitted-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f2a541;
+  flex: none;
+}
+
+.uncommitted-chip {
+  font-size: 11px;
+  color: var(--warn);
+  border: 1px solid #4a3a22;
+  background: #1e1912;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.tab-count {
+  margin-left: 6px;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-soft);
+}
+
+.sidebar-tab {
+  white-space: nowrap;
+  padding: 8px 4px;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.icon-button.toggle[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.changes-panel {
+  padding-top: 8px;
+}
+
+.changes-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 12px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.changes-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.branch-name {
+  font-family: var(--mono);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.branch-vs {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.base-select {
+  min-width: 0;
+  max-width: 110px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 3px 4px;
+}
+
+.changes-branch .icon-button {
+  margin-left: auto;
+}
+
+.changes-summary {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.changes-message,
+.changes-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.changes-empty {
+  padding: 16px 12px;
+}
+
+.changes-filters {
+  display: flex;
+  gap: 6px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.filter-chip.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--accent-bg);
+}
+
+.filter-count {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.changes-list {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 6px 16px;
+}
+
+.changes-group {
+  margin-bottom: 6px;
+}
+
+.changes-dir {
+  padding: 6px 8px 2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text);
+}
+
+.change-row:hover {
+  background: var(--bg-raised);
+}
+
+.change-row.active {
+  background: var(--accent-bg);
+}
+
+.change-row.is-deleted .change-name {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.change-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.change-old {
+  color: var(--text-muted);
+}
+
+/* arbre */
+
+.tree-mark {
+  margin-left: auto;
+  padding: 0 6px 0 8px;
+  flex: none;
+}
+
+.tree-dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.tree-row.changed .tree-name {
+  color: var(--text);
+}
+
+.tree-row.changed-added .tree-name { color: #c3f0d0; }
+
+/* barre du fichier */
+
+.pathbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.change-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.change-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.change-position {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.quickopen-row .status-badge {
+  margin-left: auto;
+}
+
+.search-options {
+  display: flex;
+  gap: 6px;
+}
+
+.search-scope {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.search-scope[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--accent-bg);
+}
+
+.welcome-hint {
+  margin: 20px 0 4px;
+  color: var(--text-muted);
+}
+
+/* marge des changements dans le code */
+
+.cm-changes-gutter {
+  width: 6px;
+}
+
+.cm-changes-gutter .cm-gutterElement {
+  padding: 0 !important;
+}
+
+.cm-change-marker {
+  width: 3px;
+  height: 100%;
+  margin-left: 1px;
+  border-radius: 2px;
+}
+
+.cm-change-added { background: #4fbf74; }
+.cm-change-modified { background: var(--accent); }
+.cm-change-deleted-file { background: #c25c66; }
+
+/* Lignes supprimées : un petit triangle rouge sous la ligne où elles se trouvaient. */
+.cm-change-deleted {
+  position: relative;
+  width: 6px;
+  margin-left: 0;
+}
+
+.cm-change-deleted::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  border-left: 6px solid #e5737e;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+
+.cm-line-added { background: rgba(79, 191, 116, 0.07); }
+.cm-line-modified { background: rgba(61, 214, 196, 0.07); }
+.cm-line-deleted-file { background: rgba(229, 115, 126, 0.06); }

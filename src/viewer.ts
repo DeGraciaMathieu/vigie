@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -11,7 +11,8 @@ import {
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { defaultKeymap } from "@codemirror/commands";
-import { api } from "./api";
+import { api, type FileChange, type Hunk } from "./api";
+import { changeMarkers } from "./changegutter";
 import { basename, formatSize, h, isMod } from "./dom";
 import { languageFor } from "./languages";
 import { vigieHighlight, vigieTheme } from "./theme";
@@ -20,6 +21,10 @@ export interface Tab {
   path: string;
   language: string;
   size: number;
+  /** Statut Git du fichier sur la branche, s'il a changé. */
+  change?: FileChange;
+  /** Blocs modifiés par rapport à la base, dans l'ordre du fichier. */
+  hunks: Hunk[];
   /** null quand le fichier n'est pas affichable (binaire ou trop gros). */
   state: EditorState | null;
   message?: string;
@@ -35,6 +40,10 @@ export interface Location {
 
 interface Callbacks {
   onActiveChange: (tab: Tab | null) => void;
+  /** Statut Git d'un fichier sur la branche. */
+  getChange: (path: string) => FileChange | undefined;
+  /** Le curseur a bougé (pour afficher « changement 2 / 5 »). */
+  onCursorMove: () => void;
   /** Mot cliqué avec ⌘ (ou Ctrl) : nom de classe, de fichier… */
   onSymbolClick: (word: string) => void;
 }
@@ -83,10 +92,21 @@ export class CodeViewer {
       bracketMatching(),
       highlightSelectionMatches(),
       search({ top: true }),
+      Prec.highest(
+        keymap.of([
+          { key: "Alt-ArrowDown", run: () => this.goToChange(1) },
+          { key: "Alt-ArrowUp", run: () => this.goToChange(-1) },
+          { key: "F7", run: () => this.goToChange(1) },
+          { key: "Shift-F7", run: () => this.goToChange(-1) },
+        ]),
+      ),
       keymap.of([...searchKeymap, ...foldKeymap, ...defaultKeymap]),
       syntaxHighlighting(vigieHighlight),
       vigieTheme,
       EditorState.readOnly.of(true),
+      EditorView.updateListener.of((update) => {
+        if (update.selectionSet) this.callbacks.onCursorMove();
+      }),
       EditorView.contentAttributes.of({ "aria-readonly": "true", "aria-label": "Code (lecture seule)" }),
       EditorView.domEventHandlers({
         mousedown: (event, view) => {
@@ -112,15 +132,44 @@ export class CodeViewer {
 
   async open(path: string, location?: Location): Promise<void> {
     let tab = this.tabs.get(path);
+    const isNew = !tab;
     if (!tab) {
       tab = await this.load(path);
       this.tabs.set(path, tab);
       this.order.push(path);
       if (this.order.length > MAX_TABS) this.close(this.order[0]);
     }
+    // À la première ouverture d'un fichier modifié, on se place directement sur le premier changement.
+    const target = location ?? (isNew && tab.hunks.length > 0 ? { line: tab.hunks[0].from } : undefined);
     // Avec une position cible, on ne restaure pas l'ancien défilement : il écraserait le saut.
-    this.activate(tab, !location);
-    if (location) this.goTo(location);
+    this.activate(tab, !target);
+    if (target) this.goTo(target);
+  }
+
+  /** Passe au changement suivant (1) ou précédent (-1), en bouclant. Renvoie false s'il n'y en a pas. */
+  goToChange(direction: 1 | -1): boolean {
+    const tab = this.active;
+    if (!tab?.state || tab.hunks.length === 0) return false;
+    const current = this.view.state.doc.lineAt(this.view.state.selection.main.head).number;
+    const hunks = tab.hunks;
+    const next =
+      direction === 1
+        ? hunks.find((hunk) => hunk.from > current) ?? hunks[0]
+        : [...hunks].reverse().find((hunk) => hunk.to < current) ?? hunks[hunks.length - 1];
+    this.goTo({ line: next.from });
+    return true;
+  }
+
+  /** Position du curseur dans la liste des changements : « 2 / 5 », ou null. */
+  changePosition(): { index: number; total: number } | null {
+    const tab = this.active;
+    if (!tab?.state || tab.hunks.length === 0) return null;
+    const current = this.view.state.doc.lineAt(this.view.state.selection.main.head).number;
+    let index = 0;
+    tab.hunks.forEach((hunk, position) => {
+      if (hunk.from <= current) index = position + 1;
+    });
+    return { index, total: tab.hunks.length };
   }
 
   /** Relit le fichier actif sur le disque (après un passage de l'agent), en gardant la position. */
@@ -177,12 +226,17 @@ export class CodeViewer {
 
   private async load(path: string): Promise<Tab> {
     const language = languageFor(path);
-    const file = await api.readFile(path);
+    const change = this.callbacks.getChange(path);
+    const deleted = change?.status === "deleted";
+    // Un fichier supprimé sur la branche reste lisible : on montre sa version de la base.
+    const file = deleted ? await api.baseFile(path) : await api.readFile(path);
     if (file.binary || file.tooLarge) {
       return {
         path,
         language: language.name,
         size: file.size,
+        change,
+        hunks: [],
         state: null,
         scrollTop: 0,
         message: file.binary
@@ -190,12 +244,16 @@ export class CodeViewer {
           : `${basename(path)} pèse ${formatSize(file.size)} : trop lourd pour l'aperçu.`,
       };
     }
-    const languageExtension = await language.load();
+    const [languageExtension, hunks] = await Promise.all([
+      language.load(),
+      change && !deleted ? api.fileHunks(path, change.oldPath).catch(() => []) : Promise.resolve([]),
+    ]);
+    const doc = EditorState.create({ doc: file.content }).doc;
     const state = EditorState.create({
-      doc: file.content,
-      extensions: [this.baseExtensions, languageExtension],
+      doc,
+      extensions: [this.baseExtensions, languageExtension, changeMarkers(doc, hunks, deleted)],
     });
-    return { path, language: language.name, size: file.size, state, scrollTop: 0 };
+    return { path, language: language.name, size: file.size, change, hunks, state, scrollTop: 0 };
   }
 
   private activate(tab: Tab, restoreScroll = true): void {

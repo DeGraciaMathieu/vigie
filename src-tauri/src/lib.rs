@@ -1,3 +1,4 @@
+mod git;
 mod workspace;
 
 use workspace::AppState;
@@ -14,6 +15,9 @@ pub fn run() {
             workspace::read_file,
             workspace::list_files,
             workspace::search_text,
+            git::git_changes,
+            git::file_hunks,
+            git::base_file,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Vigie");

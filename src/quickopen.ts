@@ -1,3 +1,5 @@
+import type { FileChange } from "./api";
+import { statusBadge } from "./changes";
 import { basename, dirname, h } from "./dom";
 
 interface Scored {
@@ -8,6 +10,8 @@ interface Scored {
 }
 
 const MAX_RESULTS = 60;
+/** Bonus de score des fichiers modifiés sur la branche : à pertinence proche, ils passent devant. */
+const CHANGED_BONUS = 10;
 
 /**
  * Recherche floue sur le chemin. Chaque mot de la requête doit s'y retrouver, lettres dans l'ordre,
@@ -73,6 +77,7 @@ export class QuickOpen {
 
   constructor(
     private readonly getFiles: () => Promise<string[]>,
+    private readonly getChange: (path: string) => FileChange | undefined,
     private readonly onOpen: (path: string) => void,
   ) {
     this.input = h("input", {
@@ -123,9 +128,12 @@ export class QuickOpen {
     const scored: Scored[] = [];
     for (const path of this.files) {
       const result = fuzzyScore(query, path);
-      if (result) scored.push(result);
+      if (!result) continue;
+      if (this.getChange(path)) result.score += CHANGED_BONUS;
+      scored.push(result);
     }
-    if (query) scored.sort((a, b) => b.score - a.score);
+    // Sans requête : les fichiers modifiés d'abord, puis le reste dans l'ordre alphabétique.
+    scored.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
     this.results = scored.slice(0, MAX_RESULTS);
     this.selected = 0;
     this.render();
@@ -146,6 +154,8 @@ export class QuickOpen {
           h("span", { class: "quickopen-name" }, ...this.marked(name, result.hits, nameStart)),
           h("span", { class: "quickopen-dir" }, dirname(result.path)),
         );
+        const change = this.getChange(result.path);
+        if (change) row.append(statusBadge(change));
         row.addEventListener("mousedown", (event) => {
           event.preventDefault();
           this.choose(index);

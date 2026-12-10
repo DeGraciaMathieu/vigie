@@ -13,7 +13,7 @@ use serde::Serialize;
 use tauri::State;
 
 /// Au-delà, le fichier n'est pas affiché (on prévient l'utilisateur).
-const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 /// Garde-fou pour les très gros dépôts.
 const MAX_LISTED_FILES: usize = 200_000;
 const MAX_SEARCH_RESULTS: usize = 500;
@@ -31,6 +31,26 @@ struct Workspace {
     root: Option<PathBuf>,
     /// Liste de tous les fichiers, calculée à la demande puis gardée en cache.
     files: Option<Vec<String>>,
+    /// Commit de référence des changements Git (le point où la branche a quitté sa base).
+    merge_base: Option<String>,
+}
+
+impl AppState {
+    /// Dossier ouvert et commit de référence Git (s'il a déjà été calculé).
+    pub(crate) fn git_context(&self) -> Result<(PathBuf, Option<String>), String> {
+        let workspace = self.inner.lock().map_err(lock_error)?;
+        let root = workspace.root.clone().ok_or_else(|| "Aucun dossier ouvert".to_string())?;
+        Ok((root, workspace.merge_base.clone()))
+    }
+
+    /// Mémorise le commit de référence, si le dossier n'a pas changé entre-temps.
+    pub(crate) fn set_merge_base(&self, root: &Path, merge_base: Option<String>) -> Result<(), String> {
+        let mut workspace = self.inner.lock().map_err(lock_error)?;
+        if workspace.root.as_deref() == Some(root) {
+            workspace.merge_base = merge_base;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Serialize)]
@@ -51,11 +71,11 @@ pub struct Entry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileContent {
-    path: String,
-    content: String,
-    size: u64,
-    binary: bool,
-    too_large: bool,
+    pub(crate) path: String,
+    pub(crate) content: String,
+    pub(crate) size: u64,
+    pub(crate) binary: bool,
+    pub(crate) too_large: bool,
 }
 
 #[derive(Serialize)]
@@ -77,11 +97,11 @@ pub struct SearchResult {
     truncated: bool,
 }
 
-fn lock_error<T>(_: T) -> String {
+pub(crate) fn lock_error<T>(_: T) -> String {
     "état interne indisponible".to_string()
 }
 
-fn current_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
+pub(crate) fn current_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
     state
         .inner
         .lock()
@@ -93,7 +113,7 @@ fn current_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
 
 /// Transforme un chemin relatif en chemin absolu, en refusant tout ce qui sort du dossier ouvert
 /// (`..`, liens symboliques vers l'extérieur…).
-fn resolve(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
     let candidate = if relative_path.is_empty() {
         root.to_path_buf()
     } else {
@@ -128,7 +148,7 @@ fn walker(dir: &Path) -> WalkBuilder {
     builder
 }
 
-fn looks_binary(bytes: &[u8]) -> bool {
+pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8000).any(|byte| *byte == 0)
 }
 
@@ -151,7 +171,7 @@ fn is_file(entry: &ignore::DirEntry) -> bool {
     entry.file_type().is_some_and(|kind| kind.is_file())
 }
 
-async fn blocking<T, F>(work: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(work: F) -> Result<T, String>
 where
     F: FnOnce() -> Result<T, String> + Send + 'static,
     T: Send + 'static,
@@ -197,6 +217,7 @@ pub fn open_workspace(state: State<'_, AppState>, path: String) -> Result<Worksp
     let mut workspace = state.inner.lock().map_err(lock_error)?;
     workspace.root = Some(root.clone());
     workspace.files = None;
+    workspace.merge_base = None;
 
     Ok(WorkspaceInfo {
         root: root.to_string_lossy().into_owned(),
@@ -289,11 +310,13 @@ pub async fn list_files(state: State<'_, AppState>, refresh: bool) -> Result<Vec
 }
 
 /// Recherche d'un texte dans les fichiers (première occurrence par ligne).
+/// `paths` limite la recherche à une liste de fichiers (par exemple ceux modifiés sur la branche).
 #[tauri::command]
 pub async fn search_text(
     state: State<'_, AppState>,
     query: String,
     case_sensitive: bool,
+    paths: Option<Vec<String>>,
 ) -> Result<SearchResult, String> {
     if query.is_empty() {
         return Ok(SearchResult { matches: Vec::new(), truncated: false });
@@ -304,22 +327,29 @@ pub async fn search_text(
         let needle_length = needle.encode_utf16().count();
         let mut matches = Vec::new();
 
-        for entry in walker(&root).build().filter_map(Result::ok) {
-            if !is_file(&entry) {
-                continue;
-            }
-            let small_enough = entry
-                .metadata()
-                .is_ok_and(|metadata| metadata.len() <= MAX_SEARCHED_FILE_BYTES);
+        let files: Box<dyn Iterator<Item = PathBuf>> = match paths {
+            Some(paths) => Box::new(paths.into_iter().filter_map(|path| resolve(&root, &path).ok())),
+            None => Box::new(
+                walker(&root)
+                    .build()
+                    .filter_map(Result::ok)
+                    .filter(is_file)
+                    .map(|entry| entry.into_path()),
+            ),
+        };
+
+        for file in files {
+            let small_enough = fs::metadata(&file)
+                .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= MAX_SEARCHED_FILE_BYTES);
             if !small_enough {
                 continue;
             }
-            let Ok(bytes) = fs::read(entry.path()) else { continue };
+            let Ok(bytes) = fs::read(&file) else { continue };
             if looks_binary(&bytes) {
                 continue;
             }
             let text = String::from_utf8_lossy(&bytes);
-            let path = relative_to(&root, entry.path());
+            let path = relative_to(&root, &file);
 
             for (index, line) in text.lines().enumerate() {
                 let haystack = if case_sensitive { line.to_string() } else { line.to_lowercase() };

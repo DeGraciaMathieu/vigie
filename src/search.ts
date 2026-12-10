@@ -9,12 +9,16 @@ export class SearchPanel {
   private readonly summary: HTMLElement;
   private readonly results: HTMLElement;
   private caseSensitive = false;
+  private onlyChanged = false;
+  private readonly changedToggle: HTMLButtonElement;
   private requestId = 0;
   private debounce: number | undefined;
 
   constructor(
     container: HTMLElement,
     private readonly onOpen: (path: string, location: Location) => void,
+    /** Fichiers modifiés sur la branche, ou null hors d'un dépôt Git. */
+    private readonly getChangedPaths: () => string[] | null,
   ) {
     this.input = h("input", {
       class: "search-input",
@@ -28,9 +32,24 @@ export class SearchPanel {
       { class: "search-case", title: "Respecter la casse", "aria-pressed": "false" },
       "Aa",
     );
+    this.changedToggle = h(
+      "button",
+      { class: "search-scope", title: "Chercher seulement dans les fichiers modifiés sur la branche", "aria-pressed": "false" },
+      "Modifiés seulement",
+    );
     this.summary = h("div", { class: "search-summary" });
     this.results = h("div", { class: "search-results" });
-    container.append(h("div", { class: "search-bar" }, this.input, this.caseToggle), this.summary, this.results);
+    container.append(
+      h("div", { class: "search-bar" }, this.input, this.caseToggle),
+      h("div", { class: "search-options" }, this.changedToggle),
+      this.summary,
+      this.results,
+    );
+    this.changedToggle.addEventListener("click", () => {
+      this.onlyChanged = !this.onlyChanged;
+      this.changedToggle.setAttribute("aria-pressed", String(this.onlyChanged));
+      this.run();
+    });
 
     this.input.addEventListener("input", () => {
       window.clearTimeout(this.debounce);
@@ -70,9 +89,15 @@ export class SearchPanel {
       this.results.replaceChildren();
       return;
     }
+    const paths = this.onlyChanged ? this.getChangedPaths() ?? [] : null;
+    if (paths && paths.length === 0) {
+      this.summary.textContent = "Aucun fichier modifié sur la branche.";
+      this.results.replaceChildren();
+      return;
+    }
     this.summary.textContent = "Recherche…";
     try {
-      const result = await api.searchText(query, this.caseSensitive);
+      const result = await api.searchText(query, this.caseSensitive, paths);
       if (id !== this.requestId) return; // une recherche plus récente est partie entre-temps
       this.render(query, result.matches, result.truncated);
     } catch (error) {

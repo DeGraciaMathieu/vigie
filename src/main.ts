@@ -1,7 +1,8 @@
 import "./styles.css";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, type WorkspaceInfo } from "./api";
-import { basename, formatSize, h, isMod, modKey, toast } from "./dom";
+import { ChangeIndex, ChangesPanel, STATUS_LABEL, lineStats, statusBadge } from "./changes";
+import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
 import { FileTree } from "./tree";
 import { CodeViewer, type Location, type Tab } from "./viewer";
 import { QuickOpen } from "./quickopen";
@@ -9,6 +10,7 @@ import { SearchPanel } from "./search";
 
 const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
+const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
 // ---------------------------------------------------------------- mise en page
 
@@ -20,6 +22,10 @@ const ICONS = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+  up: '<path d="M18 15l-6-6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/>',
 };
 
 function withIcon<T extends HTMLElement>(element: T, svg: string): T {
@@ -36,8 +42,19 @@ const openFolderButton = withIcon(
 const quickOpenButton = h("button", { class: "button ghost", title: `Aller au fichier (${modKey}P)` }, `Aller au fichier  ${modKey}P`);
 const readOnlyBadge = withIcon(h("div", { class: "badge" }, "Lecture seule"), icon(ICONS.lock, 12));
 
+const changesCount = h("span", { class: "tab-count", hidden: true });
+const changesTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, "Changements", changesCount);
 const filesTabButton = h("button", { class: "sidebar-tab active", "aria-pressed": "true" }, "Fichiers");
 const searchTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, "Recherche");
+const onlyChangedButton = withIcon(
+  h("button", {
+    class: "icon-button toggle",
+    title: "Montrer seulement les fichiers modifiés sur la branche",
+    "aria-label": "Montrer seulement les fichiers modifiés",
+    "aria-pressed": "false",
+  }),
+  icon(ICONS.filter, 14),
+);
 const refreshTreeButton = withIcon(
   h("button", { class: "icon-button", title: "Relire l'arborescence", "aria-label": "Relire l'arborescence" }),
   icon(ICONS.refresh, 14),
@@ -46,14 +63,16 @@ const treeContainer = h("div", { class: "tree" });
 const filesPanel = h(
   "section",
   { class: "panel" },
-  h("div", { class: "panel-header" }, h("span", {}, "Explorateur"), refreshTreeButton),
+  h("div", { class: "panel-header" }, h("span", {}, "Explorateur"), h("div", { class: "panel-actions" }, onlyChangedButton, refreshTreeButton)),
   treeContainer,
 );
+const changesContainer = h("section", { class: "panel changes-panel", hidden: true });
 const searchContainer = h("section", { class: "panel search-panel", hidden: true });
 const sidebar = h(
   "aside",
   { class: "sidebar" },
-  h("nav", { class: "sidebar-tabs" }, filesTabButton, searchTabButton),
+  h("nav", { class: "sidebar-tabs" }, changesTabButton, filesTabButton, searchTabButton),
+  changesContainer,
   filesPanel,
   searchContainer,
 );
@@ -65,7 +84,23 @@ const reloadFileButton = withIcon(
   h("button", { class: "icon-button", title: "Relire le fichier sur le disque", "aria-label": "Relire le fichier" }),
   icon(ICONS.refresh, 14),
 );
-const pathBar = h("div", { class: "pathbar", hidden: true }, breadcrumb, reloadFileButton);
+const changeInfo = h("div", { class: "change-info" });
+const previousChangeButton = withIcon(
+  h("button", { class: "icon-button", title: "Changement précédent (⌥↑)", "aria-label": "Changement précédent" }),
+  icon(ICONS.up, 14),
+);
+const nextChangeButton = withIcon(
+  h("button", { class: "icon-button", title: "Changement suivant (⌥↓)", "aria-label": "Changement suivant" }),
+  icon(ICONS.down, 14),
+);
+const changePosition = h("span", { class: "change-position" });
+const changeNav = h("div", { class: "change-nav", hidden: true }, changePosition, previousChangeButton, nextChangeButton);
+const pathBar = h(
+  "div",
+  { class: "pathbar", hidden: true },
+  breadcrumb,
+  h("div", { class: "pathbar-right" }, changeInfo, changeNav, reloadFileButton),
+);
 const editorHost = h("div", { class: "editor-host", hidden: true });
 const welcome = h("div", { class: "welcome" });
 const statusLeft = h("div", { class: "status-left" });
@@ -107,6 +142,7 @@ function getFiles(refresh = false): Promise<string[]> {
 }
 
 let currentTab: Tab | null = null;
+let changes = new ChangeIndex(null);
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -114,10 +150,24 @@ const viewer = new CodeViewer(tabBar, editorHost, {
     currentTab = tab;
     renderActive(tab);
   },
+  getChange: (path) => changes.get(path),
+  onCursorMove: () => renderChangeNav(),
   onSymbolClick: (word) => openSymbol(word),
 });
-const quickOpen = new QuickOpen(() => getFiles(), (path) => openFile(path));
-const search = new SearchPanel(searchContainer, (path, location) => openFile(path, location));
+const quickOpen = new QuickOpen(() => getFiles(), (path) => changes.get(path), (path) => openFile(path));
+const search = new SearchPanel(
+  searchContainer,
+  (path, location) => openFile(path, location),
+  () => (changes.data?.isRepo ? changes.existingPaths() : null),
+);
+const changesPanel = new ChangesPanel(changesContainer, {
+  onOpen: (path) => openFile(path),
+  onBaseChange: (base) => {
+    if (workspace) localStorage.setItem(BASE_KEY(workspace.root), base);
+    void refreshChanges(base);
+  },
+  onRefresh: () => void refreshChanges(),
+});
 
 // ---------------------------------------------------------------- actions
 
@@ -146,9 +196,45 @@ async function openWorkspace(path: string): Promise<boolean> {
   document.title = `${workspace.name} — Vigie`;
   viewer.closeAll();
   search.clear();
+  changes = new ChangeIndex(null);
+  changesPanel.render(changes);
   await tree.load();
   void getFiles(); // indexe en arrière-plan pour ⌘P
+  await loadChanges();
+  // Dans un dépôt avec des changements, on commence par eux : c'est ce qu'on vient observer.
+  showPanel(changes.size > 0 ? "changes" : "files");
+  if (!currentTab) renderWelcome();
   return true;
+}
+
+/** Lit les changements Git de la branche et met à jour tout ce qui les affiche. */
+async function loadChanges(base?: string): Promise<void> {
+  if (!workspace) return;
+  const root = workspace.root;
+  const requested = base ?? localStorage.getItem(BASE_KEY(root));
+  try {
+    const data = await api.gitChanges(requested);
+    if (workspace?.root !== root) return; // un autre dossier a été ouvert entre-temps
+    changes = new ChangeIndex(data);
+  } catch (error) {
+    changes = new ChangeIndex(null);
+    toast(`Git : ${error}`);
+  }
+  changesPanel.render(changes);
+  changesPanel.setActive(currentTab?.path ?? null);
+  tree.setChanges(changes);
+  changesCount.hidden = changes.size === 0;
+  changesCount.textContent = String(changes.size);
+  renderBranch();
+  renderStatus(currentTab);
+}
+
+/** Relit Git, la liste des fichiers et le fichier affiché : après un passage de l'agent. */
+async function refreshChanges(base?: string): Promise<void> {
+  await loadChanges(base);
+  void getFiles(true);
+  if (currentTab) await viewer.reload();
+  if (!currentTab) renderWelcome();
 }
 
 async function chooseFolder(): Promise<void> {
@@ -190,14 +276,19 @@ async function openSymbol(word: string): Promise<void> {
   }
 }
 
-function showPanel(panel: "files" | "search"): void {
-  const isSearch = panel === "search";
-  filesPanel.hidden = isSearch;
-  searchContainer.hidden = !isSearch;
-  filesTabButton.classList.toggle("active", !isSearch);
-  searchTabButton.classList.toggle("active", isSearch);
-  filesTabButton.setAttribute("aria-pressed", String(!isSearch));
-  searchTabButton.setAttribute("aria-pressed", String(isSearch));
+type Panel = "changes" | "files" | "search";
+
+function showPanel(panel: Panel): void {
+  const panels: [Panel, HTMLElement, HTMLButtonElement][] = [
+    ["changes", changesContainer, changesTabButton],
+    ["files", filesPanel, filesTabButton],
+    ["search", searchContainer, searchTabButton],
+  ];
+  for (const [name, container, button] of panels) {
+    container.hidden = name !== panel;
+    button.classList.toggle("active", name === panel);
+    button.setAttribute("aria-pressed", String(name === panel));
+  }
 }
 
 // ---------------------------------------------------------------- rendu
@@ -220,7 +311,52 @@ function renderActive(tab: Tab | null): void {
     tree.setActive(null);
     renderWelcome();
   }
+  changesPanel.setActive(tab?.path ?? null);
+  renderChangeInfo(tab);
+  renderChangeNav();
   renderStatus(tab);
+}
+
+/** Statut Git du fichier affiché, à droite du fil d'Ariane. */
+function renderChangeInfo(tab: Tab | null): void {
+  changeInfo.replaceChildren();
+  const change = tab?.change;
+  if (!change) return;
+  append(
+    changeInfo,
+    statusBadge(change),
+    h(
+      "span",
+      { class: "change-label" },
+      change.status === "deleted"
+        ? `Supprimé sur la branche : version de ${changes.data?.base ?? "la base"}`
+        : change.oldPath
+          ? `Renommé depuis ${change.oldPath}`
+          : STATUS_LABEL[change.status],
+    ),
+    change.uncommitted ? h("span", { class: "uncommitted-chip" }, "non commité") : null,
+    change.status === "deleted" ? null : lineStats(change),
+  );
+}
+
+function renderChangeNav(): void {
+  const position = viewer.changePosition();
+  changeNav.hidden = position === null;
+  if (position) {
+    changePosition.textContent =
+      position.index === 0
+        ? `${position.total} changement${position.total > 1 ? "s" : ""}`
+        : `Changement ${position.index} / ${position.total}`;
+  }
+}
+
+function renderBranch(): void {
+  workspaceLabel.querySelector(".workspace-branch")?.remove();
+  const data = changes.data;
+  if (!data?.isRepo || !data.branch) return;
+  workspaceLabel.append(
+    withIcon(h("span", { class: "workspace-branch", title: `Branche ${data.branch}` }, data.branch), icon(ICONS.branch, 13)),
+  );
 }
 
 function renderStatus(tab: Tab | null): void {
@@ -233,7 +369,11 @@ function renderStatus(tab: Tab | null): void {
         ].filter((node): node is HTMLSpanElement => node !== null)
       : []),
   );
+  const data = changes.data;
   statusRight.replaceChildren(
+    ...(data?.isRepo && data.base
+      ? [h("span", {}, `${changes.size} modifié${changes.size > 1 ? "s" : ""} depuis ${data.base}`)]
+      : []),
     ...(fileCount !== null ? [h("span", {}, `${fileCount.toLocaleString("fr-FR")} fichiers`)] : []),
     h("span", { class: "status-readonly" }, "Lecture seule : les changements passent par l'agent"),
   );
@@ -275,15 +415,36 @@ function renderWelcome(): void {
   }
   const shortcut = (keys: string, label: string) =>
     h("div", { class: "shortcut" }, h("kbd", {}, keys), h("span", {}, label));
+  const firstChange = changes.data?.changes.find((change) => change.status !== "deleted");
+  let start: HTMLButtonElement | null = null;
+  if (firstChange) {
+    start = h("button", { class: "button primary" }, "Commencer par le premier changement");
+    start.addEventListener("click", () => {
+      showPanel("changes");
+      void openFile(firstChange.path);
+    });
+  }
+  const data = changes.data;
   welcome.replaceChildren(
     h(
       "div",
       { class: "welcome-inner" },
       h("h1", {}, workspace.name),
-      h("p", { class: "welcome-tagline" }, "Choisissez un fichier à gauche, ou :"),
+      data?.isRepo && data.branch
+        ? h(
+            "p",
+            { class: "welcome-tagline" },
+            changes.size > 0
+              ? `${changes.size} fichier${changes.size > 1 ? "s" : ""} modifié${changes.size > 1 ? "s" : ""} sur ${data.branch} depuis ${data.base ?? "la base"}.`
+              : `Aucun changement sur ${data.branch}.`,
+          )
+        : null,
+      start,
+      h("p", { class: "welcome-hint" }, "Ou choisissez un fichier à gauche, ou :"),
       h(
         "div",
         { class: "shortcuts" },
+        shortcut("⌥↓  ⌥↑", "Changement suivant, précédent"),
         shortcut(`${modKey}P`, "Aller au fichier"),
         shortcut(`${modKey}⇧F`, "Rechercher dans tout le code"),
         shortcut(`${modKey}F`, "Chercher dans le fichier ouvert"),
@@ -324,6 +485,14 @@ function rememberRecent(info: WorkspaceInfo): void {
 openFolderButton.addEventListener("click", () => void chooseFolder());
 quickOpenButton.addEventListener("click", () => void (workspace && quickOpen.open()));
 filesTabButton.addEventListener("click", () => showPanel("files"));
+changesTabButton.addEventListener("click", () => showPanel("changes"));
+onlyChangedButton.addEventListener("click", () => {
+  const value = onlyChangedButton.getAttribute("aria-pressed") !== "true";
+  onlyChangedButton.setAttribute("aria-pressed", String(value));
+  void tree.setOnlyChanged(value);
+});
+previousChangeButton.addEventListener("click", () => viewer.goToChange(-1));
+nextChangeButton.addEventListener("click", () => viewer.goToChange(1));
 searchTabButton.addEventListener("click", () => {
   showPanel("search");
   search.focus();
@@ -331,8 +500,9 @@ searchTabButton.addEventListener("click", () => {
 refreshTreeButton.addEventListener("click", () => {
   void tree.refresh();
   void getFiles(true);
+  void loadChanges();
 });
-reloadFileButton.addEventListener("click", () => void viewer.reload());
+reloadFileButton.addEventListener("click", () => void refreshChanges());
 
 window.addEventListener("keydown", (event) => {
   if (event.key === "Meta" || event.key === "Control") document.body.classList.add("mod-held");

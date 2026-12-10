@@ -19,6 +19,8 @@ export const vigieTheme = EditorView.theme(
     ".cm-foldGutter .cm-gutterElement": { color: "#5D6A78", cursor: "pointer" },
     ".cm-foldPlaceholder": { backgroundColor: "#1A222C", border: "1px solid #2A3441", color: "#A9B6C2" },
     ".cm-matchingBracket": { backgroundColor: "#1F3A3A", outline: "1px solid #3DD6C4" },
+    // `<?php` compte comme un crochet ouvrant sans partenaire : pas d'alerte rouge pour ça.
+    ".cm-nonmatchingBracket": { backgroundColor: "transparent !important", color: "inherit !important" },
     ".cm-selectionMatch": { backgroundColor: "#1D2C3B" },
     ".cm-searchMatch": { backgroundColor: "#4A3A22", outline: "1px solid #F2A541" },
     ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "#7A5A22" },
