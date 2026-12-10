@@ -1,10 +1,11 @@
 # Vigie
 
-**Your agent writes code faster than you can read it.**
+**Stop reading code. Watch it.**
 
-Every tool on your machine is built for writing: editors, autocomplete, refactoring.
-But when an agent has just touched 30 files on a branch, your job isn't to write.
-It's to understand what changed, and whether it's right.
+Your agent writes code faster than you can read it. Every tool on your machine
+is built for writing: editors, autocomplete, refactoring. But when an agent has
+just touched 30 files on a branch, your job isn't to write. It's to understand
+what changed, and whether it's right.
 
 Vigie is a desktop app for that moment. It opens a project, shows what the branch
 changed, and lets you read it comfortably. It never edits a file.

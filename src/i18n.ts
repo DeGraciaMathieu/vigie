@@ -60,7 +60,7 @@ const fr = {
   changedSince: (count: number, base: string) => `${count} ${count > 1 ? "modifiés" : "modifié"} depuis ${base}`,
   fileCount: (count: string) => `${count} fichiers`,
   // welcome
-  tagline: "Observer le code, pas l'éditer.",
+  tagline: "Ne lisez plus le code, observez-le.",
   recent: "Récents",
   startWithFirstChange: "Commencer par le premier changement",
   changedOnBranch: (count: number, branch: string, base: string | null) =>
@@ -178,7 +178,7 @@ const en: typeof fr = {
   lines: (count) => s(count, "line"),
   changedSince: (count, base) => `${count} changed since ${base}`,
   fileCount: (count) => `${count} files`,
-  tagline: "Watch the code, don't edit it.",
+  tagline: "Stop reading code. Watch it.",
   recent: "Recent",
   startWithFirstChange: "Start with the first change",
   changedOnBranch: (count, branch, base) => `${s(count, "file")} changed on ${branch} since ${base ?? "the base"}.`,
