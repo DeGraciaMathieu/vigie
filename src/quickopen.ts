@@ -1,6 +1,7 @@
 import type { FileChange } from "./api";
 import { statusBadge } from "./changes";
 import { basename, dirname, h } from "./dom";
+import { t } from "./i18n";
 
 interface Scored {
   path: string;
@@ -83,8 +84,8 @@ export class QuickOpen {
     this.input = h("input", {
       class: "quickopen-input",
       type: "text",
-      placeholder: "Nom de fichier ou chemin…",
-      "aria-label": "Aller au fichier",
+      placeholder: t.quickOpenPlaceholder,
+      "aria-label": t.goToFile,
       autocomplete: "off",
       spellcheck: "false",
     });
@@ -92,7 +93,7 @@ export class QuickOpen {
     this.overlay = h(
       "div",
       { class: "overlay", hidden: true },
-      h("div", { class: "quickopen", role: "dialog", "aria-label": "Aller au fichier" }, this.input, this.list),
+      h("div", { class: "quickopen", role: "dialog", "aria-label": t.goToFile }, this.input, this.list),
     );
     document.body.append(this.overlay);
 
@@ -109,7 +110,7 @@ export class QuickOpen {
     this.input.value = initialQuery;
     this.input.focus();
     this.input.select();
-    this.list.replaceChildren(h("div", { class: "quickopen-hint" }, "Indexation des fichiers…"));
+    this.list.replaceChildren(h("div", { class: "quickopen-hint" }, t.indexing));
     this.files = await this.getFiles();
     this.update();
   }
@@ -141,7 +142,7 @@ export class QuickOpen {
 
   private render(): void {
     if (this.results.length === 0) {
-      this.list.replaceChildren(h("div", { class: "quickopen-hint" }, "Aucun fichier ne correspond."));
+      this.list.replaceChildren(h("div", { class: "quickopen-hint" }, t.noFileMatches));
       return;
     }
     this.list.replaceChildren(

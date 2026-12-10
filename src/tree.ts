@@ -1,6 +1,7 @@
 import { api, type Entry } from "./api";
 import { ChangeIndex, STATUS_LABEL, STATUS_LETTER } from "./changes";
 import { chevron, h } from "./dom";
+import { t } from "./i18n";
 
 interface TreeNode {
   entry: Entry;
@@ -30,12 +31,12 @@ export class FileTree {
   async load(): Promise<void> {
     this.nodes.clear();
     this.container.replaceChildren();
-    const list = h("div", { role: "tree", "aria-label": "Fichiers" });
+    const list = h("div", { role: "tree", "aria-label": t.filesTab });
     this.container.append(list);
     await this.fill(list, "", 0);
     if (this.onlyChanged) {
       if (this.changes.size === 0) {
-        list.append(h("div", { class: "tree-empty", style: "padding-left:12px" }, "Aucun fichier modifié sur la branche."));
+        list.append(h("div", { class: "tree-empty", style: "padding-left:12px" }, t.noChangedFile));
       }
       // En mode filtré, on déplie tout : l'arbre ne contient de toute façon que les changements.
       await this.expandAll([...this.changes.dirs]);
@@ -103,7 +104,7 @@ export class FileTree {
       );
     }
     if (entries.length === 0 && depth > 0) {
-      container.append(h("div", { class: "tree-empty", style: `padding-left:${12 + depth * 14}px` }, "Vide"));
+      container.append(h("div", { class: "tree-empty", style: `padding-left:${12 + depth * 14}px` }, t.empty));
     }
     for (const entry of entries) {
       container.append(this.createNode(entry, depth));
@@ -145,7 +146,7 @@ export class FileTree {
     const { entry } = node;
     if (entry.isDir) {
       if (this.changes.dirs.has(entry.path)) {
-        node.row.append(h("span", { class: "tree-mark tree-dot", title: "Contient des fichiers modifiés" }));
+        node.row.append(h("span", { class: "tree-mark tree-dot", title: t.containsChanged }));
       }
       return;
     }

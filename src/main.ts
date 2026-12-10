@@ -8,6 +8,7 @@ import { FileTree } from "./tree";
 import { CodeViewer, type Location, type Tab } from "./viewer";
 import { QuickOpen } from "./quickopen";
 import { SearchPanel } from "./search";
+import { formatNumber, language, saveLanguage, t, type Language } from "./i18n";
 
 const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
@@ -42,50 +43,58 @@ function withIcon<T extends HTMLElement>(element: T, svg: string): T {
 const logo = withIcon(h("div", { class: "logo" }, "Vigie"), icon(ICONS.eye, 20));
 const workspaceLabel = h("div", { class: "workspace-label" });
 const openFolderButton = withIcon(
-  h("button", { class: "button", title: `Ouvrir un dossier (${modKey}O)` }, "Ouvrir un dossier"),
+  h("button", { class: "button", title: `${t.openFolder} (${modKey}O)` }, t.openFolder),
   icon(ICONS.folder, 14),
 );
-const quickOpenButton = h("button", { class: "button ghost", title: `Aller au fichier (${modKey}P)` }, `Aller au fichier  ${modKey}P`);
-const readOnlyBadge = withIcon(h("div", { class: "badge" }, "Lecture seule"), icon(ICONS.lock, 12));
+const quickOpenButton = h("button", { class: "button ghost", title: `${t.goToFile} (${modKey}P)` }, `${t.goToFile}  ${modKey}P`);
+const readOnlyBadge = withIcon(h("div", { class: "badge" }, t.readOnly), icon(ICONS.lock, 12));
 const settingsButton = withIcon(
-  h("button", { class: "icon-button", title: "Réglages", "aria-label": "Réglages", "aria-haspopup": "menu", "aria-expanded": "false" }),
+  h("button", { class: "icon-button", title: t.settings, "aria-label": t.settings, "aria-haspopup": "menu", "aria-expanded": "false" }),
   icon(ICONS.settings, 16),
 );
 const themeButtons = {
-  dark: h("button", { class: "settings-option", role: "menuitemradio" }, "Sombre"),
-  light: h("button", { class: "settings-option", role: "menuitemradio" }, "Clair"),
+  dark: h("button", { class: "settings-option", role: "menuitemradio" }, t.dark),
+  light: h("button", { class: "settings-option", role: "menuitemradio" }, t.light),
+};
+// Chaque langue est nommée dans sa propre langue, pour qu'on la retrouve quelle que soit celle affichée.
+const languageButtons: Record<Language, HTMLButtonElement> = {
+  en: h("button", { class: "settings-option", role: "menuitemradio", lang: "en" }, "English"),
+  fr: h("button", { class: "settings-option", role: "menuitemradio", lang: "fr" }, "Français"),
 };
 const settingsMenu = h(
   "div",
   { class: "settings-menu", role: "menu", hidden: true },
-  h("div", { class: "settings-label" }, "Thème"),
+  h("div", { class: "settings-label" }, t.theme),
   themeButtons.dark,
   themeButtons.light,
+  h("div", { class: "settings-label" }, t.languageLabel),
+  languageButtons.en,
+  languageButtons.fr,
 );
 const settings = h("div", { class: "settings" }, settingsButton, settingsMenu);
 
 const changesCount = h("span", { class: "tab-count", hidden: true });
-const changesTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, "Changements", changesCount);
-const filesTabButton = h("button", { class: "sidebar-tab active", "aria-pressed": "true" }, "Fichiers");
-const searchTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, "Recherche");
+const changesTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, t.changesTab, changesCount);
+const filesTabButton = h("button", { class: "sidebar-tab active", "aria-pressed": "true" }, t.filesTab);
+const searchTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, t.searchTab);
 const onlyChangedButton = withIcon(
   h("button", {
     class: "icon-button toggle",
-    title: "Montrer seulement les fichiers modifiés sur la branche",
-    "aria-label": "Montrer seulement les fichiers modifiés",
+    title: t.onlyChangedTitle,
+    "aria-label": t.onlyChangedLabel,
     "aria-pressed": "false",
   }),
   icon(ICONS.filter, 14),
 );
 const refreshTreeButton = withIcon(
-  h("button", { class: "icon-button", title: "Relire l'arborescence", "aria-label": "Relire l'arborescence" }),
+  h("button", { class: "icon-button", title: t.reloadTree, "aria-label": t.reloadTree }),
   icon(ICONS.refresh, 14),
 );
 const treeContainer = h("div", { class: "tree" });
 const filesPanel = h(
   "section",
   { class: "panel" },
-  h("div", { class: "panel-header" }, h("span", {}, "Explorateur"), h("div", { class: "panel-actions" }, onlyChangedButton, refreshTreeButton)),
+  h("div", { class: "panel-header" }, h("span", {}, t.explorer), h("div", { class: "panel-actions" }, onlyChangedButton, refreshTreeButton)),
   treeContainer,
 );
 const changesContainer = h("section", { class: "panel changes-panel", hidden: true });
@@ -98,25 +107,25 @@ const sidebar = h(
   filesPanel,
   searchContainer,
 );
-const resizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: "Redimensionner" });
+const resizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: t.resize });
 
 const tabBar = h("div", { class: "tabbar", role: "tablist" });
 const breadcrumb = h("div", { class: "breadcrumb" });
 const reloadFileButton = withIcon(
-  h("button", { class: "icon-button", title: "Relire le fichier sur le disque", "aria-label": "Relire le fichier" }),
+  h("button", { class: "icon-button", title: t.reloadFileTitle, "aria-label": t.reloadFileLabel }),
   icon(ICONS.refresh, 14),
 );
 const changeInfo = h("div", { class: "change-info" });
 const previousChangeButton = withIcon(
-  h("button", { class: "icon-button", title: "Changement précédent (⌥↑)", "aria-label": "Changement précédent" }),
+  h("button", { class: "icon-button", title: `${t.previousChange} (⌥↑)`, "aria-label": t.previousChange }),
   icon(ICONS.up, 14),
 );
 const nextChangeButton = withIcon(
-  h("button", { class: "icon-button", title: "Changement suivant (⌥↓)", "aria-label": "Changement suivant" }),
+  h("button", { class: "icon-button", title: `${t.nextChange} (⌥↓)`, "aria-label": t.nextChange }),
   icon(ICONS.down, 14),
 );
 const diffToggle = withIcon(
-  h("button", { class: "diff-toggle", title: "Montrer l'ancien code au-dessus des lignes qui l'ont remplacé", "aria-pressed": "false", hidden: true }, "Ancien code"),
+  h("button", { class: "diff-toggle", title: t.originalCodeTitle, "aria-pressed": "false", hidden: true }, t.originalCode),
   icon(ICONS.diff, 14),
 );
 const changePosition = h("span", { class: "change-position" });
@@ -202,7 +211,7 @@ async function openFile(path: string, location?: Location): Promise<void> {
   try {
     await viewer.open(path, location);
   } catch (error) {
-    toast(`Impossible d'ouvrir ${basename(path)} : ${error}`);
+    toast(t.cannotOpen(basename(path), error));
   }
 }
 
@@ -245,7 +254,7 @@ async function loadChanges(base?: string): Promise<void> {
     changes = new ChangeIndex(data);
   } catch (error) {
     changes = new ChangeIndex(null);
-    toast(`Git : ${error}`);
+    toast(t.gitError(error));
   }
   changesPanel.render(changes);
   changesPanel.setActive(currentTab?.path ?? null);
@@ -266,14 +275,14 @@ async function refreshChanges(base?: string): Promise<void> {
 }
 
 async function chooseFolder(): Promise<void> {
-  const selected = await openDialog({ directory: true, multiple: false, title: "Choisir le dossier à observer" });
+  const selected = await openDialog({ directory: true, multiple: false, title: t.chooseFolder });
   if (typeof selected === "string") await openWorkspace(selected);
 }
 
 /** ⌘+clic sur un mot : on cherche un fichier du même nom, en départageant avec le namespace. */
 async function openSymbol(word: string): Promise<void> {
   if (word.startsWith("$")) {
-    toast(`${word} est une variable : rien à ouvrir.`);
+    toast(t.isVariable(word));
     return;
   }
   const segments = word.split("\\").filter(Boolean);
@@ -285,7 +294,7 @@ async function openSymbol(word: string): Promise<void> {
     return (dot === -1 ? fileName : fileName.slice(0, dot)) === name;
   });
   if (candidates.length === 0) {
-    toast(`Aucun fichier nommé « ${name} ».`);
+    toast(t.noFileNamed(name));
     return;
   }
   const namespace = segments.slice(0, -1).map((segment) => segment.toLowerCase());
@@ -358,12 +367,12 @@ function renderChangeInfo(tab: Tab | null): void {
       "span",
       { class: "change-label" },
       change.status === "deleted"
-        ? `Supprimé sur la branche : version de ${changes.data?.base ?? "la base"}`
+        ? t.deletedOnBranch(changes.data?.base ?? null)
         : change.oldPath
-          ? `Renommé depuis ${change.oldPath}`
+          ? t.renamedFrom(change.oldPath)
           : STATUS_LABEL[change.status],
     ),
-    change.uncommitted ? h("span", { class: "uncommitted-chip" }, "non commité") : null,
+    change.uncommitted ? h("span", { class: "uncommitted-chip" }, t.uncommittedChip) : null,
     change.status === "deleted" ? null : lineStats(change),
   );
 }
@@ -374,8 +383,8 @@ function renderChangeNav(): void {
   if (position) {
     changePosition.textContent =
       position.index === 0
-        ? `${position.total} changement${position.total > 1 ? "s" : ""}`
-        : `Changement ${position.index} / ${position.total}`;
+        ? t.changeCount(position.total)
+        : t.changePosition(position.index, position.total);
   }
 }
 
@@ -393,7 +402,7 @@ function renderStatus(tab: Tab | null): void {
     ...(tab
       ? [
           h("span", {}, tab.language),
-          tab.state ? h("span", {}, `${tab.state.doc.lines} lignes`) : null,
+          tab.state ? h("span", {}, t.lines(tab.state.doc.lines)) : null,
           h("span", {}, formatSize(tab.size)),
         ].filter((node): node is HTMLSpanElement => node !== null)
       : []),
@@ -401,16 +410,16 @@ function renderStatus(tab: Tab | null): void {
   const data = changes.data;
   statusRight.replaceChildren(
     ...(data?.isRepo && data.base
-      ? [h("span", {}, `${changes.size} modifié${changes.size > 1 ? "s" : ""} depuis ${data.base}`)]
+      ? [h("span", {}, t.changedSince(changes.size, data.base))]
       : []),
-    ...(fileCount !== null ? [h("span", {}, `${fileCount.toLocaleString("fr-FR")} fichiers`)] : []),
+    ...(fileCount !== null ? [h("span", {}, t.fileCount(formatNumber(fileCount)))] : []),
   );
 }
 
 function renderWelcome(): void {
   if (!workspace) {
     const recent = loadRecent();
-    const openButton = withIcon(h("button", { class: "button primary" }, "Ouvrir un dossier"), icon(ICONS.folder, 16));
+    const openButton = withIcon(h("button", { class: "button primary" }, t.openFolder), icon(ICONS.folder, 16));
     openButton.addEventListener("click", () => void chooseFolder());
     welcome.replaceChildren(
       h(
@@ -418,13 +427,13 @@ function renderWelcome(): void {
         { class: "welcome-inner" },
         withIcon(h("div", { class: "welcome-logo" }), icon(ICONS.eye, 44)),
         h("h1", {}, "Vigie"),
-        h("p", { class: "welcome-tagline" }, "Observer le code, pas l'éditer."),
+        h("p", { class: "welcome-tagline" }, t.tagline),
         openButton,
         recent.length > 0
           ? h(
               "div",
               { class: "recent" },
-              h("h2", {}, "Récents"),
+              h("h2", {}, t.recent),
               ...recent.map((item) => {
                 const button = h(
                   "button",
@@ -446,7 +455,7 @@ function renderWelcome(): void {
   const firstChange = changes.data?.changes.find((change) => change.status !== "deleted");
   let start: HTMLButtonElement | null = null;
   if (firstChange) {
-    start = h("button", { class: "button primary" }, "Commencer par le premier changement");
+    start = h("button", { class: "button primary" }, t.startWithFirstChange);
     start.addEventListener("click", () => {
       showPanel("changes");
       void openFile(firstChange.path);
@@ -463,21 +472,21 @@ function renderWelcome(): void {
             "p",
             { class: "welcome-tagline" },
             changes.size > 0
-              ? `${changes.size} fichier${changes.size > 1 ? "s" : ""} modifié${changes.size > 1 ? "s" : ""} sur ${data.branch} depuis ${data.base ?? "la base"}.`
-              : `Aucun changement sur ${data.branch}.`,
+              ? t.changedOnBranch(changes.size, data.branch, data.base ?? null)
+              : t.noChangeOnBranch(data.branch),
           )
         : null,
       start,
-      h("p", { class: "welcome-hint" }, "Ou choisissez un fichier à gauche, ou :"),
+      h("p", { class: "welcome-hint" }, t.welcomeHint),
       h(
         "div",
         { class: "shortcuts" },
-        shortcut("⌥↓  ⌥↑", "Changement suivant, précédent"),
-        shortcut(`${modKey}P`, "Aller au fichier"),
-        shortcut(`${modKey}⇧F`, "Rechercher dans tout le code"),
-        shortcut(`${modKey}F`, "Chercher dans le fichier ouvert"),
-        shortcut(`${modKey}clic`, "Ouvrir la classe sous le curseur"),
-        shortcut(`${modKey}⌥G`, "Aller à une ligne"),
+        shortcut("⌥↓  ⌥↑", t.shortcutChanges),
+        shortcut(`${modKey}P`, t.goToFile),
+        shortcut(`${modKey}⇧F`, t.shortcutSearch),
+        shortcut(`${modKey}F`, t.shortcutFind),
+        shortcut(`${modKey}${t.shortcutClick}`, t.shortcutSymbol),
+        shortcut(`${modKey}⌥G`, t.shortcutLine),
       ),
     ),
   );
@@ -534,6 +543,15 @@ function chooseTheme(theme: Theme): void {
   }
 }
 
+// ---------------------------------------------------------------- langue
+
+/** Toute l'interface est construite au chargement : changer de langue recharge la fenêtre. */
+function chooseLanguage(value: Language): void {
+  if (value === language) return;
+  saveLanguage(value);
+  location.reload();
+}
+
 function toggleSettings(open = settingsMenu.hidden): void {
   settingsMenu.hidden = !open;
   settingsButton.setAttribute("aria-expanded", String(open));
@@ -581,6 +599,8 @@ diffToggle.addEventListener("click", () => {
 settingsButton.addEventListener("click", () => toggleSettings());
 themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
+languageButtons.en.addEventListener("click", () => chooseLanguage("en"));
+languageButtons.fr.addEventListener("click", () => chooseLanguage("fr"));
 // Revenir sur Vigie relit Git et le fichier affiché : l'agent a pu passer entre-temps.
 let refreshing = false;
 void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -644,6 +664,8 @@ resizer.addEventListener("pointerdown", (event) => {
 // ---------------------------------------------------------------- démarrage
 
 applyTheme(loadTheme());
+document.documentElement.lang = language;
+for (const [name, button] of Object.entries(languageButtons)) button.setAttribute("aria-checked", String(name === language));
 try {
   setShowOriginal(localStorage.getItem(ORIGINAL_KEY) === "true");
 } catch {
@@ -651,6 +673,8 @@ try {
 }
 renderActive(null);
 void (async () => {
+  // Le backend répond dans la langue de l'interface (messages d'erreur, avertissements Git).
+  await api.setLanguage(language).catch(() => undefined);
   // Priorité au dossier passé en ligne de commande (`vigie .`), sinon le dernier ouvert.
   const launch = await api.launchArgs().catch(() => ({ workspace: null, file: null }));
   const target = launch.workspace ?? loadRecent()[0]?.root;

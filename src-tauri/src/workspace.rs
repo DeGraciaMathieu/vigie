@@ -12,6 +12,8 @@ use ignore::WalkBuilder;
 use serde::Serialize;
 use tauri::State;
 
+use crate::i18n::tr;
+
 /// Au-delà, le fichier n'est pas affiché (on prévient l'utilisateur).
 pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 /// Garde-fou pour les très gros dépôts.
@@ -39,7 +41,7 @@ impl AppState {
     /// Dossier ouvert et commit de référence Git (s'il a déjà été calculé).
     pub(crate) fn git_context(&self) -> Result<(PathBuf, Option<String>), String> {
         let workspace = self.inner.lock().map_err(lock_error)?;
-        let root = workspace.root.clone().ok_or_else(|| "Aucun dossier ouvert".to_string())?;
+        let root = workspace.root.clone().ok_or_else(|| tr("Aucun dossier ouvert", "No folder open").to_string())?;
         Ok((root, workspace.merge_base.clone()))
     }
 
@@ -98,7 +100,7 @@ pub struct SearchResult {
 }
 
 pub(crate) fn lock_error<T>(_: T) -> String {
-    "état interne indisponible".to_string()
+    tr("état interne indisponible", "internal state unavailable").to_string()
 }
 
 pub(crate) fn current_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -108,7 +110,7 @@ pub(crate) fn current_root(state: &State<'_, AppState>) -> Result<PathBuf, Strin
         .map_err(lock_error)?
         .root
         .clone()
-        .ok_or_else(|| "Aucun dossier ouvert".to_string())
+        .ok_or_else(|| tr("Aucun dossier ouvert", "No folder open").to_string())
 }
 
 /// Transforme un chemin relatif en chemin absolu, en refusant tout ce qui sort du dossier ouvert
@@ -121,9 +123,9 @@ pub(crate) fn resolve(root: &Path, relative_path: &str) -> Result<PathBuf, Strin
     };
     let real = candidate
         .canonicalize()
-        .map_err(|error| format!("{relative_path} : {error}"))?;
+        .map_err(|error| format!("{relative_path}{}{error}", tr(" : ", ": ")))?;
     if !real.starts_with(root) {
-        return Err("Ce chemin sort du dossier ouvert".to_string());
+        return Err(tr("Ce chemin sort du dossier ouvert", "This path leaves the open folder").to_string());
     }
     Ok(real)
 }
@@ -205,9 +207,9 @@ pub fn launch_args() -> LaunchArgs {
 pub fn open_workspace(state: State<'_, AppState>, path: String) -> Result<WorkspaceInfo, String> {
     let root = PathBuf::from(&path)
         .canonicalize()
-        .map_err(|error| format!("{path} : {error}"))?;
+        .map_err(|error| format!("{path}{}{error}", tr(" : ", ": ")))?;
     if !root.is_dir() {
-        return Err("Ce chemin n'est pas un dossier".to_string());
+        return Err(tr("Ce chemin n'est pas un dossier", "This path isn't a folder").to_string());
     }
     let name = root
         .file_name()
@@ -259,7 +261,7 @@ pub async fn read_file(state: State<'_, AppState>, path: String) -> Result<FileC
         let file = resolve(&root, &path)?;
         let metadata = fs::metadata(&file).map_err(|error| error.to_string())?;
         if !metadata.is_file() {
-            return Err("Ce n'est pas un fichier".to_string());
+            return Err(tr("Ce n'est pas un fichier", "This isn't a file").to_string());
         }
         let size = metadata.len();
         if size > MAX_FILE_BYTES {
@@ -284,7 +286,7 @@ pub async fn list_files(state: State<'_, AppState>, refresh: bool) -> Result<Vec
         if let (false, Some(files)) = (refresh, &workspace.files) {
             return Ok(files.clone());
         }
-        workspace.root.clone().ok_or_else(|| "Aucun dossier ouvert".to_string())?
+        workspace.root.clone().ok_or_else(|| tr("Aucun dossier ouvert", "No folder open").to_string())?
     };
 
     let walk_root = root.clone();

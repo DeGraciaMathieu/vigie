@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 type Child = Node | string | null | undefined | false;
 
 /** Petit utilitaire pour créer des éléments sans framework. */
@@ -44,9 +46,9 @@ export function dirname(path: string): string {
 }
 
 export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+  if (bytes < 1024) return `${bytes} ${t.bytes}`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${t.kilobytes}`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} ${t.megabytes}`;
 }
 
 /** Met en évidence `query` (sans tenir compte de la casse) dans `text`. */
