@@ -23,40 +23,40 @@ export interface Tab {
   path: string;
   language: string;
   size: number;
-  /** Statut Git du fichier sur la branche, s'il a changé. */
+  /** Git status of the file on the branch, if it changed. */
   change?: FileChange;
-  /** Blocs modifiés par rapport à la base, dans l'ordre du fichier. */
+  /** Blocks changed compared with the base, in file order. */
   hunks: Hunk[];
-  /** null quand le fichier n'est pas affichable (binaire ou trop gros). */
+  /** null when the file can't be shown (binary or too large). */
   state: EditorState | null;
   message?: string;
   scrollTop: number;
-  /** Version de la base, lue à la première demande ; null si elle n'est pas lisible. */
+  /** Base version, read the first time it's needed; null if it can't be read. */
   original?: string | null;
-  /** L'ancien code est intercalé dans l'état de l'onglet. */
+  /** The old code is interleaved in the tab's state. */
   diffShown: boolean;
 }
 
 export interface Location {
   line: number;
-  /** Colonne en unités UTF-16, à partir de 0. */
+  /** Column in UTF-16 units, starting at 0. */
   column?: number;
   length?: number;
 }
 
 interface Callbacks {
   onActiveChange: (tab: Tab | null) => void;
-  /** Statut Git d'un fichier sur la branche. */
+  /** Git status of a file on the branch. */
   getChange: (path: string) => FileChange | undefined;
-  /** Le curseur a bougé (pour afficher « changement 2 / 5 »). */
+  /** The cursor moved (to show "change 2 / 5"). */
   onCursorMove: () => void;
-  /** Mot cliqué avec ⌘ (ou Ctrl) : nom de classe, de fichier… */
+  /** Word clicked with ⌘ (or Ctrl): a class name, a file name… */
   onSymbolClick: (word: string) => void;
 }
 
 const MAX_TABS = 15;
 
-/** Caractères qui composent un symbole PHP qualifié : App\Models\User, $user, sum_points… */
+/** Characters that make up a qualified PHP symbol: App\Models\User, $user, sum_points… */
 const SYMBOL_CHAR = /[\w\\$]/;
 
 function wordAt(state: EditorState, position: number): string | null {
@@ -71,9 +71,9 @@ function wordAt(state: EditorState, position: number): string | null {
 }
 
 /**
- * Visionneuse de code : un seul EditorView CodeMirror, un EditorState par onglet
- * (on garde ainsi la sélection, le pliage et la position de chaque fichier).
- * Le document est en lecture seule : on peut sélectionner, chercher, copier, plier, jamais modifier.
+ * Code viewer: a single CodeMirror EditorView, one EditorState per tab
+ * (so each file keeps its selection, folding and position).
+ * The document is read-only: you can select, search, copy and fold, never edit.
  */
 export class CodeViewer {
   private readonly view: EditorView;
@@ -147,14 +147,14 @@ export class CodeViewer {
       this.order.push(path);
       if (this.order.length > MAX_TABS) this.close(this.order[0]);
     }
-    // À la première ouverture d'un fichier modifié, on se place directement sur le premier changement.
+    // The first time a changed file is opened, we go straight to its first change.
     const target = location ?? (isNew && tab.hunks.length > 0 ? { line: tab.hunks[0].from } : undefined);
-    // Avec une position cible, on ne restaure pas l'ancien défilement : il écraserait le saut.
+    // With a target position, we don't restore the old scroll: it would override the jump.
     this.activate(tab, !target);
     if (target) this.goTo(target);
   }
 
-  /** Passe au changement suivant (1) ou précédent (-1), en bouclant. Renvoie false s'il n'y en a pas. */
+  /** Goes to the next (1) or previous (-1) change, wrapping around. Returns false if there are none. */
   goToChange(direction: 1 | -1): boolean {
     const tab = this.active;
     if (!tab?.state || tab.hunks.length === 0) return false;
@@ -168,7 +168,7 @@ export class CodeViewer {
     return true;
   }
 
-  /** Position du curseur dans la liste des changements : « 2 / 5 », ou null. */
+  /** Cursor position in the list of changes: "2 / 5", or null. */
   changePosition(): { index: number; total: number } | null {
     const tab = this.active;
     if (!tab?.state || tab.hunks.length === 0) return null;
@@ -180,18 +180,18 @@ export class CodeViewer {
     return { index, total: tab.hunks.length };
   }
 
-  /** Un fichier modifié sur la branche, encore présent et affichable, peut montrer son ancien code. */
+  /** A file changed on the branch, still present and displayable, can show its old code. */
   canShowOriginal(tab: Tab): boolean {
     return tab.state !== null && tab.change !== undefined && tab.change.status !== "deleted";
   }
 
-  /** Intercale (ou retire) l'ancien code dans tous les onglets, à commencer par l'actif. */
+  /** Interleaves (or removes) the old code in every tab, starting with the active one. */
   setShowOriginal(value: boolean): void {
     this.showOriginal = value;
     if (this.active) void this.syncDiff(this.active);
   }
 
-  /** Relit le fichier actif sur le disque (après un passage de l'agent), en gardant la position. */
+  /** Rereads the active file from disk (after the agent has run), keeping the position. */
   async reload(): Promise<void> {
     const current = this.active;
     if (!current) return;
@@ -228,7 +228,7 @@ export class CodeViewer {
     this.renderTabs();
   }
 
-  /** Garde seulement les onglets `kept` ; si l'onglet actif disparaît, `path` prend sa place. */
+  /** Keeps only the `kept` tabs; if the active tab goes away, `path` takes its place. */
   private keepOnly(kept: string[], path: string): void {
     for (const closed of this.order.filter((other) => !kept.includes(other))) this.tabs.delete(closed);
     this.order = kept;
@@ -274,7 +274,7 @@ export class CodeViewer {
     const language = languageFor(path);
     const change = this.callbacks.getChange(path);
     const deleted = change?.status === "deleted";
-    // Un fichier supprimé sur la branche reste lisible : on montre sa version de la base.
+    // A file deleted on the branch stays readable: we show its base version.
     const file = deleted ? await api.baseFile(path) : await api.readFile(path);
     if (file.binary || file.tooLarge) {
       return {
@@ -303,13 +303,13 @@ export class CodeViewer {
     return { path, language: language.name, size: file.size, change, hunks, state, scrollTop: 0, diffShown: false };
   }
 
-  /** Met l'onglet actif d'accord avec le choix « Ancien code », en lisant la base si besoin. */
+  /** Brings the active tab in line with the "Old code" choice, reading the base if needed. */
   private async syncDiff(tab: Tab): Promise<void> {
     const wanted = this.showOriginal && this.canShowOriginal(tab);
     if (tab.diffShown === wanted) return;
     if (wanted && tab.original === undefined) {
       tab.original = await this.loadOriginal(tab.change!);
-      // Le choix ou l'onglet ont pu changer pendant la lecture : on repart de l'état présent.
+      // The choice or the tab may have changed during the read: start again from the current state.
       if (this.active === tab) await this.syncDiff(tab);
       return;
     }
@@ -323,7 +323,7 @@ export class CodeViewer {
   }
 
   private async loadOriginal(change: FileChange): Promise<string | null> {
-    // Un fichier ajouté n'existe pas dans la base : tout son contenu est nouveau.
+    // An added file doesn't exist in the base: all its content is new.
     if (change.status === "added") return "";
     try {
       const file = await api.baseFile(change.oldPath ?? change.path);
@@ -392,7 +392,7 @@ export class CodeViewer {
           close,
         );
         tab.querySelector(".tab-label")!.addEventListener("click", () => this.activate(this.tabs.get(path)!));
-        // clic molette : fermer
+        // middle click: close
         tab.addEventListener("auxclick", (event) => {
           if (event.button === 1) this.close(path);
         });

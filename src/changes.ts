@@ -17,7 +17,7 @@ export const STATUS_LABEL: Record<ChangeStatus, string> = {
   renamed: t.statusRenamed,
 };
 
-/** Pastille A / M / D / R, partagée par la liste, l'arbre et ⌘P. */
+/** A / M / D / R badge, shared by the list, the tree and ⌘P. */
 export function statusBadge(change: FileChange): HTMLElement {
   return h(
     "span",
@@ -38,10 +38,10 @@ export function lineStats(change: FileChange): HTMLElement | null {
   );
 }
 
-/** Les changements indexés pour des recherches rapides (arbre, ⌘P, recherche). */
+/** Changes indexed for fast lookups (tree, ⌘P, search). */
 export class ChangeIndex {
   readonly byPath = new Map<string, FileChange>();
-  /** Dossiers qui contiennent au moins un changement (pour les pastilles et le filtre de l'arbre). */
+  /** Folders that contain at least one change (for the dots and the tree filter). */
   readonly dirs = new Set<string>();
 
   constructor(readonly data: GitChanges | null) {
@@ -63,7 +63,7 @@ export class ChangeIndex {
     return this.byPath.size;
   }
 
-  /** Fichiers encore présents sur le disque, dans l'ordre de la liste. */
+  /** Files still on disk, in list order. */
   existingPaths(): string[] {
     return [...this.byPath.values()].filter((change) => change.status !== "deleted").map((change) => change.path);
   }
@@ -76,11 +76,11 @@ interface Callbacks {
   onOpen: (path: string) => void;
   onBaseChange: (base: string) => void;
   onRefresh: () => void;
-  /** Tous les fichiers du dossier, pour situer les changements dans la vue Arbo. */
+  /** Every file in the folder, to place the changes in the Tree view. */
   getFiles: () => Promise<string[]>;
 }
 
-/** Panneau « Changements » : ce qui a bougé sur la branche, groupé par dossier. */
+/** "Changes" panel: what moved on the branch, grouped by folder. */
 export class ChangesPanel {
   private readonly header = h("div", { class: "changes-header" });
   private readonly list = h("div", { class: "changes-list" });
@@ -89,7 +89,7 @@ export class ChangesPanel {
   private view: View = "tree";
   private index = new ChangeIndex(null);
   private activePath: string | null = null;
-  /** Écarte une vue Arbo dont la liste des fichiers arrive après un nouveau rendu. */
+  /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
 
   constructor(

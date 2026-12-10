@@ -13,9 +13,9 @@ interface TreeNode {
 }
 
 /**
- * Arborescence chargée au fil de l'eau : un dossier n'est lu que quand on l'ouvre.
- * Les fichiers modifiés sur la branche portent leur statut, les dossiers qui en contiennent une pastille,
- * et un filtre peut ne montrer que ce qui a changé.
+ * File tree loaded as you go: a folder is only read when it's opened.
+ * Files changed on the branch carry their status, folders containing some get a dot,
+ * and a filter can show only what changed.
  */
 export class FileTree {
   private nodes = new Map<string, TreeNode>();
@@ -38,13 +38,13 @@ export class FileTree {
       if (this.changes.size === 0) {
         list.append(h("div", { class: "tree-empty", style: "padding-left:12px" }, t.noChangedFile));
       }
-      // En mode filtré, on déplie tout : l'arbre ne contient de toute façon que les changements.
+      // When filtered, we expand everything: the tree only contains the changes anyway.
       await this.expandAll([...this.changes.dirs]);
     }
     if (this.activePath) this.setActive(this.activePath);
   }
 
-  /** Recharge l'arbre en gardant les dossiers ouverts (après un passage de l'agent, par exemple). */
+  /** Reloads the tree while keeping folders open (after the agent has run, for example). */
   async refresh(): Promise<void> {
     const open = [...this.nodes.values()].filter((node) => node.expanded).map((node) => node.entry.path);
     await this.load();
@@ -65,7 +65,7 @@ export class FileTree {
     await this.refresh();
   }
 
-  /** Déplie les dossiers parents d'un fichier puis le met en évidence. */
+  /** Expands a file's parent folders, then highlights it. */
   async reveal(path: string): Promise<void> {
     const segments = path.split("/");
     for (let depth = 1; depth < segments.length; depth++) {
@@ -139,7 +139,7 @@ export class FileTree {
     return wrapper;
   }
 
-  /** Statut Git sur un fichier, pastille sur un dossier qui contient des changements. */
+  /** Git status on a file, a dot on a folder that contains changes. */
   private decorate(node: TreeNode): void {
     node.row.querySelector(".tree-mark")?.remove();
     node.row.classList.remove("changed", "changed-added", "changed-modified", "changed-deleted", "changed-renamed");

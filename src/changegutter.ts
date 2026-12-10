@@ -41,9 +41,9 @@ function label(hunk: Hunk): string {
 }
 
 /**
- * Marques dans la marge et lignes teintées pour les changements d'un fichier.
- * Le document étant en lecture seule, les positions ne bougent jamais : on calcule tout une fois.
- * La marge existe toujours (vide si rien n'a changé) pour que le code ne se décale pas d'un fichier à l'autre.
+ * Margin markers and tinted lines for a file's changes.
+ * Since the document is read-only, positions never move: everything is computed once.
+ * The margin always exists (empty if nothing changed) so the code doesn't shift from one file to another.
  */
 export function changeMarkers(doc: Text, hunks: Hunk[], wholeFileDeleted = false): Extension {
   const entries: { position: number; marker: ChangeMarker; kind: MarkerKind }[] = [];
@@ -68,7 +68,7 @@ export function changeMarkers(doc: Text, hunks: Hunk[], wholeFileDeleted = false
   const lines = new RangeSetBuilder<Decoration>();
   let previous = -1;
   for (const { position, marker, kind } of entries) {
-    if (position === previous) continue; // une seule marque par ligne
+    if (position === previous) continue; // one marker per line
     previous = position;
     markers.add(position, position, marker);
     const className = lineClass[kind];

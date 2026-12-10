@@ -6,18 +6,18 @@ interface DirNode {
   path: string;
   name: string;
   dirs: Map<string, DirNode>;
-  /** Chemins complets des fichiers directement dans ce dossier. */
+  /** Full paths of the files directly in this folder. */
   files: string[];
-  /** Fichiers du sous-arbre, sur le disque ou supprimés par la branche. */
+  /** Files in the subtree, on disk or deleted by the branch. */
   total: number;
-  /** Fichiers du sous-arbre ajoutés par la branche : tous ajoutés, c'est un dossier nouveau. */
+  /** Files in the subtree added by the branch: if all of them were added, it's a new folder. */
   added: number;
   uncommitted: boolean;
-  /** Changements du sous-arbre retenus par le filtre. */
+  /** Changes in the subtree kept by the filter. */
   shown: number;
 }
 
-/** Dessine une ligne de fichier modifié ; `prefix` porte les dossiers repliés dans son nom. */
+/** Draws a changed-file row; `prefix` carries the folders collapsed into its name. */
 export type ChangeRow = (change: FileChange, prefix: string, depth: number) => HTMLElement;
 
 function dirNode(path: string): DirNode {
@@ -52,11 +52,11 @@ function buildTree(paths: string[], changes: Map<string, FileChange>, isShown: (
 const byName = (a: DirNode, b: DirNode) => a.name.localeCompare(b.name);
 
 /**
- * Vue « Arbo » du panneau Changements : l'arbre réel du projet réduit aux chemins qui mènent à un changement.
- * Chaque dossier dit combien de ses fichiers ont bougé.
+ * "Tree" view of the Changes panel: the project's real tree, reduced to the paths that lead to a change.
+ * Each folder tells how many of its files moved.
  */
 export class ChangeTree {
-  /** Dossiers modifiés refermés (ouverts par défaut). */
+  /** Changed folders that were closed (open by default). */
   private readonly collapsed = new Set<string>();
 
   private root = dirNode("");
@@ -101,7 +101,7 @@ export class ChangeTree {
   }
 
   private renderChangedDir(start: DirNode, depth: number, rows: HTMLElement[]): void {
-    // Un dossier qui ne mène qu'à un seul enfant se replie dans le nom de cet enfant.
+    // A folder that leads to a single child collapses into that child's name.
     const names = [start.name];
     let node = start;
     while (true) {

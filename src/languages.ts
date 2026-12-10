@@ -2,7 +2,7 @@ import type { Extension } from "@codemirror/state";
 
 interface Language {
   name: string;
-  /** Chargé à la demande pour garder l'app légère au démarrage. */
+  /** Loaded on demand to keep the app light at startup. */
   load: () => Promise<Extension>;
 }
 
@@ -47,7 +47,7 @@ const plainText: Language = { name: "Texte", load: async () => [] };
 
 export function languageFor(path: string): Language {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  // phpunit.xml.dist, phpstan.neon.dist… : on regarde l'extension avant « .dist ».
+  // phpunit.xml.dist, phpstan.neon.dist…: we look at the extension before ".dist".
   const parts = name.replace(/\.dist$/, "").split(".");
   if (parts.length < 2) return plainText;
   return byExtension[parts[parts.length - 1]] ?? plainText;

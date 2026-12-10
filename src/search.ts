@@ -3,7 +3,7 @@ import { basename, dirname, h, highlight } from "./dom";
 import type { Location } from "./viewer";
 import { t } from "./i18n";
 
-/** Recherche de texte dans tout le dossier, résultats groupés par fichier. */
+/** Text search across the whole folder, results grouped by file. */
 export class SearchPanel {
   private readonly input: HTMLInputElement;
   private readonly caseToggle: HTMLButtonElement;
@@ -18,7 +18,7 @@ export class SearchPanel {
   constructor(
     container: HTMLElement,
     private readonly onOpen: (path: string, location: Location) => void,
-    /** Fichiers modifiés sur la branche, ou null hors d'un dépôt Git. */
+    /** Files changed on the branch, or null outside a Git repository. */
     private readonly getChangedPaths: () => string[] | null,
   ) {
     this.input = h("input", {
@@ -99,7 +99,7 @@ export class SearchPanel {
     this.summary.textContent = t.searching;
     try {
       const result = await api.searchText(query, this.caseSensitive, paths);
-      if (id !== this.requestId) return; // une recherche plus récente est partie entre-temps
+      if (id !== this.requestId) return; // a newer search started in the meantime
       this.render(query, result.matches, result.truncated);
     } catch (error) {
       if (id === this.requestId) this.summary.textContent = String(error);

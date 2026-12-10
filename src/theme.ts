@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { HighlightStyle } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 
-/** Thème de Vigie : les couleurs viennent des variables de styles.css, qui suivent le thème choisi. */
+/** Vigie's theme: colours come from the styles.css variables, which follow the chosen theme. */
 export const vigieTheme = EditorView.theme(
   {
     "&": { height: "100%", color: "var(--text)", backgroundColor: "var(--bg)", fontSize: "13px" },
@@ -19,7 +19,7 @@ export const vigieTheme = EditorView.theme(
     ".cm-foldGutter .cm-gutterElement": { color: "var(--text-faint)", cursor: "pointer" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--bg-hover)", border: "1px solid var(--border-strong)", color: "var(--text-soft)" },
     ".cm-matchingBracket": { backgroundColor: "var(--editor-bracket)", outline: "1px solid var(--accent)" },
-    // `<?php` compte comme un crochet ouvrant sans partenaire : pas d'alerte rouge pour ça.
+    // `<?php` counts as an opening bracket without a partner: no red warning for that.
     ".cm-nonmatchingBracket": { backgroundColor: "transparent !important", color: "inherit !important" },
     ".cm-selectionMatch": { backgroundColor: "var(--editor-selection-match)" },
     ".cm-searchMatch": { backgroundColor: "var(--editor-search)", outline: "1px solid var(--highlight)" },
