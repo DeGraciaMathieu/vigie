@@ -1,4 +1,4 @@
-/** Langue de l'interface, choisie dans les Réglages ; un changement recharge la fenêtre. */
+/** Interface language, chosen in the Settings; changing it reloads the window. */
 export type Language = "en" | "fr";
 
 const LANGUAGE_KEY = "vigie.language";
@@ -17,14 +17,14 @@ export function saveLanguage(value: Language): void {
   try {
     localStorage.setItem(LANGUAGE_KEY, value);
   } catch {
-    // stockage indisponible : la langue reviendra à l'anglais au prochain lancement
+    // storage unavailable: the language will go back to English on next launch
   }
 }
 
 const s = (count: number, word: string, plural = `${word}s`) => `${count} ${count > 1 ? plural : word}`;
 
 const fr = {
-  // barre du haut et réglages
+  // top bar and settings
   openFolder: "Ouvrir un dossier",
   goToFile: "Aller au fichier",
   readOnly: "Lecture seule",
@@ -34,7 +34,7 @@ const fr = {
   light: "Clair",
   languageLabel: "Langue",
   chooseFolder: "Choisir le dossier à observer",
-  // barre latérale
+  // sidebar
   changesTab: "Changements",
   filesTab: "Fichiers",
   searchTab: "Recherche",
@@ -43,7 +43,7 @@ const fr = {
   onlyChangedLabel: "Montrer seulement les fichiers modifiés",
   reloadTree: "Relire l'arborescence",
   resize: "Redimensionner",
-  // barre du fichier
+  // file bar
   reloadFileTitle: "Relire le fichier sur le disque",
   reloadFileLabel: "Relire le fichier",
   previousChange: "Changement précédent",
@@ -55,11 +55,11 @@ const fr = {
   renamedFrom: (oldPath: string) => `Renommé depuis ${oldPath}`,
   changeCount: (total: number) => s(total, "changement"),
   changePosition: (index: number, total: number) => `Changement ${index} / ${total}`,
-  // barre d'état
+  // status bar
   lines: (count: number) => s(count, "ligne"),
   changedSince: (count: number, base: string) => `${count} ${count > 1 ? "modifiés" : "modifié"} depuis ${base}`,
   fileCount: (count: string) => `${count} fichiers`,
-  // accueil
+  // welcome
   tagline: "Observer le code, pas l'éditer.",
   recent: "Récents",
   startWithFirstChange: "Commencer par le premier changement",
@@ -79,7 +79,7 @@ const fr = {
   isVariable: (word: string) => `${word} est une variable : rien à ouvrir.`,
   noFileNamed: (name: string) => `Aucun fichier nommé « ${name} ».`,
   cannotReadOriginal: (error: unknown) => `Impossible de lire l'ancien code : ${error}`,
-  // panneau Changements
+  // Changes panel
   statusAdded: "Ajouté",
   statusModified: "Modifié",
   statusDeleted: "Supprimé",
@@ -107,15 +107,15 @@ const fr = {
   newDirTitle: "Dossier créé par la branche",
   newDir: "nouveau",
   dirRatio: (shown: number, total: number) => `${shown} fichier(s) modifié(s) sur ${total}`,
-  // arborescence
+  // file tree
   noChangedFile: "Aucun fichier modifié sur la branche.",
   empty: "Vide",
   containsChanged: "Contient des fichiers modifiés",
-  // aller au fichier
+  // go to file
   quickOpenPlaceholder: "Nom de fichier ou chemin…",
   indexing: "Indexation des fichiers…",
   noFileMatches: "Aucun fichier ne correspond.",
-  // recherche
+  // search
   searchPlaceholder: "Rechercher dans le code",
   matchCase: "Respecter la casse",
   onlyChangedSearchTitle: "Chercher seulement dans les fichiers modifiés sur la branche",
@@ -125,12 +125,12 @@ const fr = {
   noResult: "Aucun résultat.",
   results: (count: number, truncated: boolean, files: number) =>
     `${count}${truncated ? "+" : ""} ${count > 1 ? "résultats" : "résultat"} dans ${s(files, "fichier")}`,
-  // marge des changements
+  // change margin
   linesAdded: (count: number) => `${s(count, "ligne")} ${count > 1 ? "ajoutées" : "ajoutée"}`,
   linesModified: (count: number, removed: number) => `${s(count, "ligne")} ${count > 1 ? "modifiées" : "modifiée"} (${removed} avant)`,
   linesDeleted: (count: number) => `${s(count, "ligne")} ${count > 1 ? "supprimées" : "supprimée"} ici`,
   fileDeleted: "Fichier supprimé sur la branche",
-  // éditeur et onglets
+  // editor and tabs
   codeReadOnly: "Code (lecture seule)",
   close: "Fermer",
   closeTab: (name: string) => `Fermer ${name}`,
@@ -140,7 +140,7 @@ const fr = {
   closeAll: "Tout fermer",
   binaryFile: (name: string) => `${name} est un fichier binaire : il n'est pas affiché.`,
   tooLarge: (name: string, size: string) => `${name} pèse ${size} : trop lourd pour l'aperçu.`,
-  // tailles
+  // sizes
   bytes: "o",
   kilobytes: "Ko",
   megabytes: "Mo",
@@ -256,5 +256,5 @@ const en: typeof fr = {
 
 export const t = language === "fr" ? fr : en;
 
-/** Nombres à la mode de la langue choisie : 12 345 ou 12,345. */
+/** Numbers in the chosen language's style: 12 345 or 12,345. */
 export const formatNumber = (value: number) => value.toLocaleString(language === "fr" ? "fr-FR" : "en-US");

@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 
 const host = process.env.TAURI_DEV_HOST;
 
-// Configuration recommandée par Tauri : port fixe, pas de rechargement sur src-tauri.
+// Setup recommended by Tauri: fixed port, no reload on src-tauri.
 export default defineConfig({
   clearScreen: false,
   server: {

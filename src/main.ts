@@ -16,7 +16,7 @@ const THEME_KEY = "vigie.theme";
 const ORIGINAL_KEY = "vigie.showOriginal";
 const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
-// ---------------------------------------------------------------- mise en page
+// ---------------------------------------------------------------- layout
 
 const icon = (path: string, size = 16) =>
   `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
@@ -56,7 +56,7 @@ const themeButtons = {
   dark: h("button", { class: "settings-option", role: "menuitemradio" }, t.dark),
   light: h("button", { class: "settings-option", role: "menuitemradio" }, t.light),
 };
-// Chaque langue est nommée dans sa propre langue, pour qu'on la retrouve quelle que soit celle affichée.
+// Each language is named in its own language, so it can be found whichever one is shown.
 const languageButtons: Record<Language, HTMLButtonElement> = {
   en: h("button", { class: "settings-option", role: "menuitemradio", lang: "en" }, "English"),
   fr: h("button", { class: "settings-option", role: "menuitemradio", lang: "fr" }, "Français"),
@@ -151,7 +151,7 @@ const app = h(
 );
 document.querySelector("#app")!.append(app);
 
-// ---------------------------------------------------------------- état
+// ---------------------------------------------------------------- state
 
 let workspace: WorkspaceInfo | null = null;
 let filesPromise: Promise<string[]> | null = null;
@@ -235,22 +235,22 @@ async function openWorkspace(path: string): Promise<boolean> {
   changes = new ChangeIndex(null);
   changesPanel.render(changes);
   await tree.load();
-  void getFiles(); // indexe en arrière-plan pour ⌘P
+  void getFiles(); // indexes in the background for ⌘P
   await loadChanges();
-  // Dans un dépôt avec des changements, on commence par eux : c'est ce qu'on vient observer.
+  // In a repository with changes, we start with them: that's what we came to watch.
   showPanel(changes.size > 0 ? "changes" : "files");
   if (!currentTab) renderWelcome();
   return true;
 }
 
-/** Lit les changements Git de la branche et met à jour tout ce qui les affiche. */
+/** Reads the branch's Git changes and updates everything that shows them. */
 async function loadChanges(base?: string): Promise<void> {
   if (!workspace) return;
   const root = workspace.root;
   const requested = base ?? localStorage.getItem(BASE_KEY(root));
   try {
     const data = await api.gitChanges(requested);
-    if (workspace?.root !== root) return; // un autre dossier a été ouvert entre-temps
+    if (workspace?.root !== root) return; // another folder was opened in the meantime
     changes = new ChangeIndex(data);
   } catch (error) {
     changes = new ChangeIndex(null);
@@ -265,9 +265,9 @@ async function loadChanges(base?: string): Promise<void> {
   renderStatus(currentTab);
 }
 
-/** Relit Git, la liste des fichiers et le fichier affiché : après un passage de l'agent. */
+/** Rereads Git, the file list and the displayed file: after the agent has run. */
 async function refreshChanges(base?: string): Promise<void> {
-  // Relancé avant Git, pour que la vue Arbo compte les fichiers créés par l'agent.
+  // Started before Git, so the Tree view counts the files created by the agent.
   void getFiles(true);
   await loadChanges(base);
   if (currentTab) await viewer.reload();
@@ -279,7 +279,7 @@ async function chooseFolder(): Promise<void> {
   if (typeof selected === "string") await openWorkspace(selected);
 }
 
-/** ⌘+clic sur un mot : on cherche un fichier du même nom, en départageant avec le namespace. */
+/** ⌘+click on a word: we look for a file with the same name, using the namespace to break ties. */
 async function openSymbol(word: string): Promise<void> {
   if (word.startsWith("$")) {
     toast(t.isVariable(word));
@@ -328,7 +328,7 @@ function showPanel(panel: Panel): void {
   }
 }
 
-// ---------------------------------------------------------------- rendu
+// ---------------------------------------------------------------- rendering
 
 function renderActive(tab: Tab | null): void {
   const hasTab = tab !== null;
@@ -355,7 +355,7 @@ function renderActive(tab: Tab | null): void {
   renderStatus(tab);
 }
 
-/** Statut Git du fichier affiché, à droite du fil d'Ariane. */
+/** Git status of the displayed file, to the right of the breadcrumb. */
 function renderChangeInfo(tab: Tab | null): void {
   changeInfo.replaceChildren();
   const change = tab?.change;
@@ -492,7 +492,7 @@ function renderWelcome(): void {
   );
 }
 
-// ---------------------------------------------------------------- récents
+// ---------------------------------------------------------------- recent
 
 interface Recent {
   name: string;
@@ -513,11 +513,11 @@ function rememberRecent(info: WorkspaceInfo): void {
   try {
     localStorage.setItem(RECENT_KEY, JSON.stringify(recent.map(({ name, root }) => ({ name, root }))));
   } catch {
-    // stockage indisponible : pas grave, on perd juste la liste des récents
+    // storage unavailable: no big deal, we just lose the recent list
   }
 }
 
-// ---------------------------------------------------------------- thème
+// ---------------------------------------------------------------- theme
 
 type Theme = keyof typeof themeButtons;
 
@@ -539,13 +539,13 @@ function chooseTheme(theme: Theme): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
-    // stockage indisponible : le thème reviendra au sombre au prochain lancement
+    // storage unavailable: the theme will go back to dark on next launch
   }
 }
 
-// ---------------------------------------------------------------- langue
+// ---------------------------------------------------------------- language
 
-/** Toute l'interface est construite au chargement : changer de langue recharge la fenêtre. */
+/** The whole interface is built on load: changing the language reloads the window. */
 function chooseLanguage(value: Language): void {
   if (value === language) return;
   saveLanguage(value);
@@ -557,14 +557,14 @@ function toggleSettings(open = settingsMenu.hidden): void {
   settingsButton.setAttribute("aria-expanded", String(open));
 }
 
-// ---------------------------------------------------------------- ancien code
+// ---------------------------------------------------------------- old code
 
 function setShowOriginal(value: boolean): void {
   diffToggle.setAttribute("aria-pressed", String(value));
   viewer.setShowOriginal(value);
 }
 
-// ---------------------------------------------------------------- événements
+// ---------------------------------------------------------------- events
 
 openFolderButton.addEventListener("click", () => void chooseFolder());
 quickOpenButton.addEventListener("click", () => void (workspace && quickOpen.open()));
@@ -593,7 +593,7 @@ diffToggle.addEventListener("click", () => {
   try {
     localStorage.setItem(ORIGINAL_KEY, String(value));
   } catch {
-    // stockage indisponible : le choix vaut pour cette session seulement
+    // storage unavailable: the choice only lasts for this session
   }
 });
 settingsButton.addEventListener("click", () => toggleSettings());
@@ -601,7 +601,7 @@ themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
 languageButtons.en.addEventListener("click", () => chooseLanguage("en"));
 languageButtons.fr.addEventListener("click", () => chooseLanguage("fr"));
-// Revenir sur Vigie relit Git et le fichier affiché : l'agent a pu passer entre-temps.
+// Coming back to Vigie rereads Git and the displayed file: the agent may have run in the meantime.
 let refreshing = false;
 void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
   if (!focused || !workspace || refreshing) return;
@@ -617,7 +617,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Meta" || event.key === "Control") document.body.classList.add("mod-held");
   if (!isMod(event)) return;
   const key = event.key.toLowerCase();
-  // Un autre raccourci ferme la palette ⌘P si elle est ouverte.
+  // Any other shortcut closes the ⌘P palette if it's open.
   if (quickOpen.isOpen && key !== "p" && ["f", "o", "b"].includes(key)) quickOpen.close();
   if (key === "p" && !event.shiftKey) {
     event.preventDefault();
@@ -641,7 +641,7 @@ window.addEventListener("keyup", (event) => {
 });
 window.addEventListener("blur", () => document.body.classList.remove("mod-held"));
 
-// Largeur de la barre latérale, glissable et mémorisée.
+// Sidebar width, draggable and remembered.
 const savedWidth = Number(localStorage.getItem(SIDEBAR_KEY));
 if (savedWidth) app.style.setProperty("--sidebar-width", `${savedWidth}px`);
 resizer.addEventListener("pointerdown", (event) => {
@@ -661,7 +661,7 @@ resizer.addEventListener("pointerdown", (event) => {
   resizer.addEventListener("pointerup", up);
 });
 
-// ---------------------------------------------------------------- démarrage
+// ---------------------------------------------------------------- startup
 
 applyTheme(loadTheme());
 document.documentElement.lang = language;
@@ -669,13 +669,13 @@ for (const [name, button] of Object.entries(languageButtons)) button.setAttribut
 try {
   setShowOriginal(localStorage.getItem(ORIGINAL_KEY) === "true");
 } catch {
-  // stockage indisponible : l'ancien code reste masqué
+  // storage unavailable: the old code stays hidden
 }
 renderActive(null);
 void (async () => {
-  // Le backend répond dans la langue de l'interface (messages d'erreur, avertissements Git).
+  // The backend answers in the interface's language (error messages, Git warnings).
   await api.setLanguage(language).catch(() => undefined);
-  // Priorité au dossier passé en ligne de commande (`vigie .`), sinon le dernier ouvert.
+  // The folder passed on the command line (`vigie .`) comes first, otherwise the last one opened.
   const launch = await api.launchArgs().catch(() => ({ workspace: null, file: null }));
   const target = launch.workspace ?? loadRecent()[0]?.root;
   if (!target) return;

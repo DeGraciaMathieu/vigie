@@ -159,7 +159,7 @@ mark {
   border-radius: 2px;
 }
 
-/* ---------------------------------------------------------------- squelette */
+/* ---------------------------------------------------------------- layout */
 
 .app {
   height: 100vh;
@@ -345,7 +345,7 @@ mark {
   min-height: 0;
 }
 
-/* ---------------------------------------------------------------- barre latérale */
+/* ---------------------------------------------------------------- sidebar */
 
 .sidebar {
   width: var(--sidebar-width, 280px);
@@ -477,7 +477,7 @@ body.resizing {
   padding-left: 10px;
 }
 
-/* ---------------------------------------------------------------- recherche */
+/* ---------------------------------------------------------------- search */
 
 .search-panel {
   padding: 10px 10px 0;
@@ -590,7 +590,7 @@ body.resizing {
   text-overflow: ellipsis;
 }
 
-/* ---------------------------------------------------------------- zone principale */
+/* ---------------------------------------------------------------- main area */
 
 .main {
   flex: 1;
@@ -729,7 +729,7 @@ body.mod-held .cm-content {
   overflow: hidden;
 }
 
-/* ---------------------------------------------------------------- accueil */
+/* ---------------------------------------------------------------- welcome */
 
 .welcome {
   flex: 1;
@@ -836,7 +836,7 @@ kbd {
   color: var(--text-soft);
 }
 
-/* ---------------------------------------------------------------- ouverture rapide */
+/* ---------------------------------------------------------------- quick open */
 
 .overlay {
   position: fixed;
@@ -947,7 +947,7 @@ kbd {
   background: transparent;
 }
 
-/* ---------------------------------------------------------------- changements Git */
+/* ---------------------------------------------------------------- Git changes */
 
 .status-added { --status: var(--added); }
 .status-modified { --status: var(--accent-soft); }
@@ -1184,7 +1184,7 @@ kbd {
   color: var(--text-muted);
 }
 
-/* vue Arbo */
+/* Tree view */
 
 .changes-controls {
   display: flex;
@@ -1286,7 +1286,7 @@ kbd {
   padding: 0 4px;
 }
 
-/* arbre */
+/* file tree */
 
 .tree-mark {
   margin-left: auto;
@@ -1310,7 +1310,7 @@ kbd {
 
 .tree-row.changed-added .tree-name { color: var(--added-soft); }
 
-/* barre du fichier */
+/* file bar */
 
 .pathbar-right {
   display: flex;
@@ -1397,7 +1397,7 @@ kbd {
   color: var(--text-muted);
 }
 
-/* marge des changements dans le code */
+/* change margin in the code */
 
 .cm-changes-gutter {
   width: 6px;
@@ -1418,7 +1418,7 @@ kbd {
 .cm-change-modified { background: var(--accent); }
 .cm-change-deleted-file { background: var(--gutter-deleted); }
 
-/* Lignes supprimées : un petit triangle rouge sous la ligne où elles se trouvaient. */
+/* Deleted lines: a small red triangle under the line where they used to be. */
 .cm-change-deleted {
   position: relative;
   width: 6px;
@@ -1439,15 +1439,15 @@ kbd {
 .cm-line-modified { background: var(--line-modified); }
 .cm-line-deleted-file { background: var(--line-deleted); }
 
-/* Avec l'ancien code affiché, la teinte du diff remplace celle des lignes changées. */
+/* With the old code shown, the diff tint replaces the tint of changed lines. */
 .cm-merge-b .cm-line-added,
 .cm-merge-b .cm-line-modified {
   background: transparent;
 }
 
-/* ---------------------------------------------------------------- écrans non Retina */
+/* ---------------------------------------------------------------- non-Retina screens */
 
-/* En 1x, le lissage fin et les tailles sous 12 px rendent le texte baveux. */
+/* At 1x, thin smoothing and sizes under 12 px make text blurry. */
 @media (max-resolution: 1dppx) {
   html,
   body {

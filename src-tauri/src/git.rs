@@ -1,13 +1,13 @@
-//! Ce qui a changé sur la branche, vu par Git.
+//! What changed on the branch, as seen by Git.
 //!
-//! On compare la copie de travail (commits de la branche + modifications non commitées
-//! + fichiers nouveaux) au point où la branche a quitté sa base : le merge-base.
-//! C'est ce que montrerait une pull request, plus le travail en cours de l'agent.
+//! We compare the working copy (branch commits + uncommitted changes
+//! + new files) with the point where the branch left its base: the merge-base.
+//! That's what a pull request would show, plus the agent's work in progress.
 //!
-//! On passe par la commande `git` plutôt que par une librairie : c'est exactement le
-//! comportement de Git (renommages, .gitignore, sous-dossiers), sans rien réimplémenter.
-//! Toutes les commandes sont en lecture, et `GIT_OPTIONAL_LOCKS=0` évite de prendre le
-//! verrou de l'index, pour ne jamais gêner un agent qui commite au même moment.
+//! We call the `git` command rather than a library: that's exactly Git's
+//! behaviour (renames, .gitignore, subfolders), without reimplementing anything.
+//! Every command is read-only, and `GIT_OPTIONAL_LOCKS=0` avoids taking the
+//! index lock, so we never get in the way of an agent committing at the same time.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -36,13 +36,13 @@ pub enum ChangeStatus {
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     path: String,
-    /// Ancien chemin, pour un fichier renommé.
+    /// Old path, for a renamed file.
     old_path: Option<String>,
     status: ChangeStatus,
-    /// None pour un fichier binaire.
+    /// None for a binary file.
     additions: Option<u32>,
     deletions: Option<u32>,
-    /// Le fichier a des modifications pas encore commitées (ou n'est pas encore suivi par Git).
+    /// The file has uncommitted changes (or isn't tracked by Git yet).
     uncommitted: bool,
 }
 
@@ -50,16 +50,16 @@ pub struct FileChange {
 #[serde(rename_all = "camelCase")]
 pub struct GitChanges {
     is_repo: bool,
-    /// Explication quand on ne peut pas comparer (pas un dépôt, Git absent…).
+    /// Explanation when we can't compare (not a repository, Git missing…).
     message: Option<String>,
     branch: Option<String>,
-    /// Référence comparée (main, origin/main…).
+    /// Reference compared with (main, origin/main…).
     base: Option<String>,
     merge_base: Option<String>,
-    /// Nombre de commits de la branche depuis le merge-base.
+    /// Number of branch commits since the merge-base.
     commits: u32,
     changes: Vec<FileChange>,
-    /// Branches proposées dans le sélecteur « comparer à ».
+    /// Branches offered in the "compare with" selector.
     available_bases: Vec<String>,
 }
 
@@ -71,14 +71,14 @@ pub enum HunkKind {
     Deleted,
 }
 
-/// Un bloc de changement dans le fichier actuel, en numéros de ligne (à partir de 1).
+/// A block of changes in the current file, as line numbers (starting at 1).
 #[derive(Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Hunk {
     kind: HunkKind,
     from: u32,
     to: u32,
-    /// Lignes retirées à cet endroit.
+    /// Lines removed at this spot.
     removed: u32,
 }
 
@@ -109,9 +109,9 @@ fn is_ancestor(root: &Path, ancestor: &str, descendant: &str) -> bool {
     git(root, &["merge-base", "--is-ancestor", ancestor, descendant]).is_ok()
 }
 
-/// Devine la branche de référence : celle vers laquelle pointe origin/HEAD, sinon main, master, develop.
-/// Entre `main` et `origin/main`, on prend la plus à jour, pour ne pas compter comme « changé »
-/// ce qui a été mergé sur la base depuis le dernier pull.
+/// Guesses the reference branch: the one origin/HEAD points to, otherwise main, master, develop.
+/// Between `main` and `origin/main`, we take the most recent one, so that what was merged
+/// into the base since the last pull doesn't count as "changed".
 fn default_base(root: &Path) -> Option<String> {
     let mut names: Vec<String> = Vec::new();
     if let Ok(remote_head) = git_text(root, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) {
@@ -153,7 +153,7 @@ fn split_nul(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// `git diff --name-status -z` : « M\0chemin\0 », ou « R087\0ancien\0nouveau\0 » pour un renommage.
+/// `git diff --name-status -z`: "M\0path\0", or "R087\0old\0new\0" for a rename.
 fn parse_name_status(tokens: &[String]) -> Vec<(ChangeStatus, Option<String>, String)> {
     let mut result = Vec::new();
     let mut iter = tokens.iter();
@@ -175,8 +175,8 @@ fn parse_name_status(tokens: &[String]) -> Vec<(ChangeStatus, Option<String>, St
     result
 }
 
-/// `git diff --numstat -z` : « ajouts\tsuppressions\tchemin\0 », ou pour un renommage
-/// « ajouts\tsuppressions\t\0ancien\0nouveau\0 ». « - » pour un fichier binaire.
+/// `git diff --numstat -z`: "additions\tdeletions\tpath\0", or for a rename
+/// "additions\tdeletions\t\0old\0new\0". "-" for a binary file.
 fn parse_numstat(tokens: &[String]) -> HashMap<String, (Option<u32>, Option<u32>)> {
     let mut result = HashMap::new();
     let mut iter = tokens.iter();
@@ -199,7 +199,7 @@ fn parse_numstat(tokens: &[String]) -> HashMap<String, (Option<u32>, Option<u32>
     result
 }
 
-/// En-têtes « @@ -a,b +c,d @@ » de `git diff -U0` → blocs de lignes dans le fichier actuel.
+/// "@@ -a,b +c,d @@" headers from `git diff -U0` → line blocks in the current file.
 fn parse_hunks(diff: &str) -> Vec<Hunk> {
     fn range(text: &str) -> Option<(u32, u32)> {
         let mut parts = text.splitn(2, ',');
@@ -218,7 +218,7 @@ fn parse_hunks(diff: &str) -> Vec<Hunk> {
             let (_, removed) = range(parts.next()?)?;
             let (start, added) = range(parts.next()?.strip_prefix('+')?)?;
             Some(if added == 0 {
-                // Lignes supprimées entre la ligne `start` et la suivante.
+                // Lines deleted between line `start` and the next one.
                 let line = start.max(1);
                 Hunk { kind: HunkKind::Deleted, from: line, to: line, removed }
             } else {
@@ -237,7 +237,7 @@ fn count_lines(bytes: &[u8]) -> u32 {
     if bytes.ends_with(b"\n") { newlines } else { newlines + 1 }
 }
 
-/// Lignes d'un fichier texte non suivi (None s'il est binaire ou trop gros).
+/// Lines of an untracked text file (None if it's binary or too large).
 fn untracked_lines(root: &Path, path: &str) -> Option<u32> {
     let file = resolve(root, path).ok()?;
     if fs::metadata(&file).ok()?.len() > MAX_FILE_BYTES {
@@ -247,7 +247,7 @@ fn untracked_lines(root: &Path, path: &str) -> Option<u32> {
     (!looks_binary(&bytes)).then(|| count_lines(&bytes))
 }
 
-/// Un chemin relatif reçu du front, avant de le passer à Git.
+/// A relative path received from the front end, before passing it to Git.
 fn safe_relative(path: &str) -> Result<&str, String> {
     let suspicious = path.is_empty()
         || path.starts_with('/')
@@ -284,7 +284,7 @@ fn compute_changes(root: &Path, requested_base: Option<String>) -> GitChanges {
         Some(base) if has_commits => git_text(root, &["merge-base", "HEAD", base]).ok(),
         _ => None,
     };
-    // Sans base commune, on montre au moins le travail non commité.
+    // Without a shared base, we at least show the uncommitted work.
     let reference = merge_base.clone().or_else(|| has_commits.then(|| "HEAD".to_string()));
 
     let mut message = None;
@@ -328,7 +328,7 @@ fn compute_changes(root: &Path, requested_base: Option<String>) -> GitChanges {
         }
     }
 
-    // Fichiers créés mais pas encore ajoutés à Git : typiquement le travail en cours d'un agent.
+    // Files created but not yet added to Git: typically an agent's work in progress.
     if let Ok(bytes) = git(root, &["ls-files", "--others", "--exclude-standard", "-z"]) {
         for path in split_nul(&bytes) {
             if seen.contains(&path) {
@@ -367,7 +367,7 @@ fn compute_changes(root: &Path, requested_base: Option<String>) -> GitChanges {
     }
 }
 
-/// Fichiers modifiés sur la branche par rapport à `base` (devinée si absente).
+/// Files changed on the branch compared with `base` (guessed if missing).
 #[tauri::command]
 pub async fn git_changes(state: State<'_, AppState>, base: Option<String>) -> Result<GitChanges, String> {
     let (root, _) = state.git_context()?;
@@ -377,7 +377,7 @@ pub async fn git_changes(state: State<'_, AppState>, base: Option<String>) -> Re
     Ok(changes)
 }
 
-/// Lignes ajoutées, modifiées ou supprimées dans un fichier, par rapport au merge-base.
+/// Lines added, modified or deleted in a file, compared with the merge-base.
 #[tauri::command]
 pub async fn file_hunks(
     state: State<'_, AppState>,
@@ -407,7 +407,7 @@ pub async fn file_hunks(
     .await
 }
 
-/// Contenu d'un fichier tel qu'il était au merge-base (pour un fichier supprimé sur la branche).
+/// Content of a file as it was at the merge-base (for a file deleted on the branch).
 #[tauri::command]
 pub async fn base_file(state: State<'_, AppState>, path: String) -> Result<FileContent, String> {
     let (root, merge_base) = state.git_context()?;
@@ -493,7 +493,7 @@ mod tests {
         run(&root, &["add", "-A"]);
         run(&root, &["commit", "-qm", "base"]);
 
-        // Sur main après le départ de la branche : ne doit pas apparaître.
+        // On main after the branch left: must not show up.
         run(&root, &["checkout", "-qb", "feature"]);
         run(&root, &["checkout", "-q", "main"]);
         fs::write(root.join("app/OnMainOnly.php"), "<?php\n").unwrap();
@@ -501,11 +501,11 @@ mod tests {
         run(&root, &["commit", "-qm", "main moves on"]);
         run(&root, &["checkout", "-q", "feature"]);
 
-        // Commité sur la branche : renommage et suppression.
+        // Committed on the branch: a rename and a deletion.
         run(&root, &["mv", "app/Old.php", "app/New.php"]);
         run(&root, &["rm", "-q", "app/Gone.php"]);
         run(&root, &["commit", "-qm", "feature work"]);
-        // Pas commité : une modification et un fichier nouveau.
+        // Not committed: a modification and a new file.
         fs::write(root.join("app/Kept.php"), "<?php\n// a\n// B modifié\n// c\n// d\n").unwrap();
         fs::write(root.join("app/Draft.php"), "<?php\nclass Draft {}\n").unwrap();
 

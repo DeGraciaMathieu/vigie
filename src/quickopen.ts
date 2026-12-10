@@ -6,18 +6,18 @@ import { t } from "./i18n";
 interface Scored {
   path: string;
   score: number;
-  /** Positions des caractères trouvés, pour les surligner. */
+  /** Positions of the matched characters, to highlight them. */
   hits: number[];
 }
 
 const MAX_RESULTS = 60;
-/** Bonus de score des fichiers modifiés sur la branche : à pertinence proche, ils passent devant. */
+/** Score bonus for files changed on the branch: at similar relevance, they come first. */
 const CHANGED_BONUS = 10;
 
 /**
- * Recherche floue sur le chemin. Chaque mot de la requête doit s'y retrouver, lettres dans l'ordre,
- * mais les mots entre eux peuvent venir dans n'importe quel ordre (« user model »).
- * On favorise les lettres consécutives, les débuts de mot et les correspondances dans le nom du fichier.
+ * Fuzzy search on the path. Each word of the query must be found in it, letters in order,
+ * but the words themselves can come in any order ("user model").
+ * We favour consecutive letters, word starts and matches in the file name.
  */
 export function fuzzyScore(query: string, path: string): Scored | null {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -61,12 +61,12 @@ function scoreToken(
     previous = found;
     position = found + 1;
   }
-  // Nom de fichier qui commence par la requête : très probablement ce qu'on cherche.
+  // File name that starts with the query: very likely what we're looking for.
   if (haystack.slice(nameStart).startsWith(needle)) score += 15;
   return { score, hits };
 }
 
-/** Palette d'ouverture rapide de fichier (⌘P). */
+/** Quick open palette for files (⌘P). */
 export class QuickOpen {
   private readonly overlay: HTMLElement;
   private readonly input: HTMLInputElement;
@@ -133,7 +133,7 @@ export class QuickOpen {
       if (this.getChange(path)) result.score += CHANGED_BONUS;
       scored.push(result);
     }
-    // Sans requête : les fichiers modifiés d'abord, puis le reste dans l'ordre alphabétique.
+    // Without a query: changed files first, then the rest in alphabetical order.
     scored.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
     this.results = scored.slice(0, MAX_RESULTS);
     this.selected = 0;

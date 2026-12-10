@@ -2,7 +2,7 @@ import { t } from "./i18n";
 
 type Child = Node | string | null | undefined | false;
 
-/** Petit utilitaire pour créer des éléments sans framework. */
+/** Small helper to create elements without a framework. */
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attributes: Record<string, unknown> = {},
@@ -32,7 +32,7 @@ export function append(parent: Element, ...children: Child[]): void {
   }
 }
 
-/** Chevron des dossiers, partagé par l'arborescence et la vue Arbo des changements. */
+/** Folder chevron, shared by the file tree and the Tree view of changes. */
 export const chevron = (open: boolean) =>
   `<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="${open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"}"/></svg>`;
 
@@ -51,7 +51,7 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} ${t.megabytes}`;
 }
 
-/** Met en évidence `query` (sans tenir compte de la casse) dans `text`. */
+/** Highlights `query` (case-insensitive) in `text`. */
 export function highlight(text: string, query: string): Node[] {
   if (!query) return [document.createTextNode(text)];
   const lower = text.toLowerCase();
@@ -84,7 +84,7 @@ export interface MenuItem {
   run: () => void;
 }
 
-/** Menu contextuel sous la souris ; se ferme au choix, au clic ailleurs ou avec Échap. */
+/** Context menu under the mouse; closes on a choice, a click elsewhere or Escape. */
 export function contextMenu(event: MouseEvent, items: MenuItem[]): void {
   event.preventDefault();
   document.querySelector(".context-menu")?.remove();
@@ -110,7 +110,7 @@ export function contextMenu(event: MouseEvent, items: MenuItem[]): void {
     menu.append(button);
   }
   document.body.append(menu);
-  // Le menu reste dans la fenêtre même quand on clique près d'un bord.
+  // The menu stays inside the window even when clicking near an edge.
   const { width, height } = menu.getBoundingClientRect();
   menu.style.left = `${Math.min(event.clientX, window.innerWidth - width - 4)}px`;
   menu.style.top = `${Math.min(event.clientY, window.innerHeight - height - 4)}px`;

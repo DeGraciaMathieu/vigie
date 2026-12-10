@@ -7,7 +7,7 @@ export interface WorkspaceInfo {
 
 export interface Entry {
   name: string;
-  /** Chemin relatif au dossier ouvert, toujours avec des « / ». */
+  /** Path relative to the open folder, always with "/". */
   path: string;
   isDir: boolean;
 }
@@ -41,7 +41,7 @@ export interface FileChange {
   status: ChangeStatus;
   additions: number | null;
   deletions: number | null;
-  /** Modifié mais pas encore commité (ou pas encore suivi par Git). */
+  /** Modified but not committed yet (or not tracked by Git yet). */
   uncommitted: boolean;
 }
 
@@ -58,7 +58,7 @@ export interface GitChanges {
 
 export interface Hunk {
   kind: "added" | "modified" | "deleted";
-  /** Lignes du fichier actuel, à partir de 1. */
+  /** Lines of the current file, starting at 1. */
   from: number;
   to: number;
   removed: number;
@@ -69,7 +69,7 @@ export interface LaunchArgs {
   file: string | null;
 }
 
-/** Les seules commandes du backend : toutes en lecture. */
+/** The backend's only commands: all read-only. */
 export const api = {
   setLanguage: (language: string) => invoke<void>("set_language", { language }),
   launchArgs: () => invoke<LaunchArgs>("launch_args"),

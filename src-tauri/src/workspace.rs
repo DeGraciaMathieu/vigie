@@ -1,8 +1,8 @@
-//! Accès en lecture seule au dossier ouvert.
+//! Read-only access to the open folder.
 //!
-//! Aucune commande n'écrit sur le disque : Vigie observe le code, il ne l'édite pas.
-//! Tous les chemins reçus du front sont relatifs au dossier ouvert et sont
-//! vérifiés pour ne jamais en sortir.
+//! No command writes to disk: Vigie watches the code, it doesn't edit it.
+//! Every path received from the front end is relative to the open folder and is
+//! checked so it never leaves it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,12 +14,12 @@ use tauri::State;
 
 use crate::i18n::tr;
 
-/// Au-delà, le fichier n'est pas affiché (on prévient l'utilisateur).
+/// Beyond this, the file isn't shown (the user is told).
 pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
-/// Garde-fou pour les très gros dépôts.
+/// Safeguard for very large repositories.
 const MAX_LISTED_FILES: usize = 200_000;
 const MAX_SEARCH_RESULTS: usize = 500;
-/// Les fichiers plus gros que ça sont ignorés par la recherche texte.
+/// Files larger than this are skipped by the text search.
 const MAX_SEARCHED_FILE_BYTES: u64 = 1024 * 1024;
 const PREVIEW_CHARS: usize = 240;
 
@@ -31,21 +31,21 @@ pub struct AppState {
 #[derive(Default)]
 struct Workspace {
     root: Option<PathBuf>,
-    /// Liste de tous les fichiers, calculée à la demande puis gardée en cache.
+    /// List of every file, computed on demand then cached.
     files: Option<Vec<String>>,
-    /// Commit de référence des changements Git (le point où la branche a quitté sa base).
+    /// Reference commit for Git changes (the point where the branch left its base).
     merge_base: Option<String>,
 }
 
 impl AppState {
-    /// Dossier ouvert et commit de référence Git (s'il a déjà été calculé).
+    /// Open folder and Git reference commit (if already computed).
     pub(crate) fn git_context(&self) -> Result<(PathBuf, Option<String>), String> {
         let workspace = self.inner.lock().map_err(lock_error)?;
         let root = workspace.root.clone().ok_or_else(|| tr("Aucun dossier ouvert", "No folder open").to_string())?;
         Ok((root, workspace.merge_base.clone()))
     }
 
-    /// Mémorise le commit de référence, si le dossier n'a pas changé entre-temps.
+    /// Stores the reference commit, if the folder hasn't changed in the meantime.
     pub(crate) fn set_merge_base(&self, root: &Path, merge_base: Option<String>) -> Result<(), String> {
         let mut workspace = self.inner.lock().map_err(lock_error)?;
         if workspace.root.as_deref() == Some(root) {
@@ -84,9 +84,9 @@ pub struct FileContent {
 #[serde(rename_all = "camelCase")]
 pub struct SearchMatch {
     path: String,
-    /// Numéro de ligne, à partir de 1.
+    /// Line number, starting at 1.
     line: usize,
-    /// Position dans la ligne, en unités UTF-16 (ce qu'attend CodeMirror).
+    /// Position in the line, in UTF-16 units (what CodeMirror expects).
     column: usize,
     length: usize,
     preview: String,
@@ -113,8 +113,8 @@ pub(crate) fn current_root(state: &State<'_, AppState>) -> Result<PathBuf, Strin
         .ok_or_else(|| tr("Aucun dossier ouvert", "No folder open").to_string())
 }
 
-/// Transforme un chemin relatif en chemin absolu, en refusant tout ce qui sort du dossier ouvert
-/// (`..`, liens symboliques vers l'extérieur…).
+/// Turns a relative path into an absolute one, refusing anything that leaves the open folder
+/// (`..`, symbolic links pointing outside…).
 pub(crate) fn resolve(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
     let candidate = if relative_path.is_empty() {
         root.to_path_buf()
@@ -137,7 +137,7 @@ fn relative_to(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
-/// Parcours qui respecte le .gitignore, montre les fichiers cachés mais jamais le dossier .git.
+/// Walk that respects .gitignore, shows hidden files but never the .git folder.
 fn walker(dir: &Path) -> WalkBuilder {
     let mut builder = WalkBuilder::new(dir);
     builder
@@ -154,8 +154,8 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8000).any(|byte| *byte == 0)
 }
 
-/// Extrait de ligne pour la liste de résultats : sans l'indentation, et recentré sur
-/// l'occurrence quand elle est loin dans la ligne, pour qu'elle reste visible.
+/// Line excerpt for the results list: without indentation, and centred on
+/// the match when it's far into the line, so it stays visible.
 fn preview_around(line: &str, match_char: usize) -> String {
     const CONTEXT_BEFORE: usize = 24;
     let chars: Vec<char> = line.trim_end().chars().collect();
@@ -190,7 +190,7 @@ pub struct LaunchArgs {
     file: Option<String>,
 }
 
-/// `vigie <dossier> [fichier]` : ouvre directement un dossier, et éventuellement un fichier.
+/// `vigie <folder> [file]`: opens a folder directly, and optionally a file.
 #[tauri::command]
 pub fn launch_args() -> LaunchArgs {
     let mut args = std::env::args().skip(1).filter(|arg| !arg.starts_with('-'));
@@ -227,7 +227,7 @@ pub fn open_workspace(state: State<'_, AppState>, path: String) -> Result<Worksp
     })
 }
 
-/// Contenu direct d'un dossier : sous-dossiers d'abord, puis fichiers, par ordre alphabétique.
+/// Direct content of a folder: subfolders first, then files, in alphabetical order.
 #[tauri::command]
 pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<Vec<Entry>, String> {
     let root = current_root(&state)?;
@@ -277,8 +277,8 @@ pub async fn read_file(state: State<'_, AppState>, path: String) -> Result<FileC
     .await
 }
 
-/// Tous les fichiers du dossier (chemins relatifs), pour l'ouverture rapide.
-/// `refresh` force un nouveau parcours, utile quand un agent a créé des fichiers.
+/// Every file in the folder (relative paths), for quick open.
+/// `refresh` forces a new walk, useful when an agent has created files.
 #[tauri::command]
 pub async fn list_files(state: State<'_, AppState>, refresh: bool) -> Result<Vec<String>, String> {
     let root = {
@@ -304,15 +304,15 @@ pub async fn list_files(state: State<'_, AppState>, refresh: bool) -> Result<Vec
     .await?;
 
     let mut workspace = state.inner.lock().map_err(lock_error)?;
-    // Le dossier a pu changer pendant le parcours : on ne met en cache que s'il est toujours ouvert.
+    // The folder may have changed during the walk: we only cache if it's still open.
     if workspace.root.as_ref() == Some(&root) {
         workspace.files = Some(files.clone());
     }
     Ok(files)
 }
 
-/// Recherche d'un texte dans les fichiers (première occurrence par ligne).
-/// `paths` limite la recherche à une liste de fichiers (par exemple ceux modifiés sur la branche).
+/// Searches for text in the files (first match per line).
+/// `paths` limits the search to a list of files (for example those changed on the branch).
 #[tauri::command]
 pub async fn search_text(
     state: State<'_, AppState>,
