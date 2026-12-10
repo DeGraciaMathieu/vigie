@@ -1,5 +1,6 @@
 import type { FileChange } from "./api";
 import { basename, chevron, h } from "./dom";
+import { t } from "./i18n";
 
 interface DirNode {
   path: string;
@@ -126,11 +127,11 @@ export class ChangeTree {
       { class: "change-dir-row", style: `--depth: ${depth}`, title: node.path, "aria-expanded": String(open) },
       this.chevron(open),
       h("span", { class: "change-name" }, names.join("/")),
-      node.uncommitted ? h("span", { class: "uncommitted-dot", title: "Contient du travail pas encore commité" }) : null,
-      isNew ? h("span", { class: "new-dir-tag", title: "Dossier créé par la branche" }, "nouveau") : null,
+      node.uncommitted ? h("span", { class: "uncommitted-dot", title: t.containsUncommitted }) : null,
+      isNew ? h("span", { class: "new-dir-tag", title: t.newDirTitle }, t.newDir) : null,
       h(
         "span",
-        { class: `dir-ratio${node.shown === node.total ? " full" : ""}`, title: `${node.shown} fichier(s) modifié(s) sur ${node.total}` },
+        { class: `dir-ratio${node.shown === node.total ? " full" : ""}`, title: t.dirRatio(node.shown, node.total) },
         `${node.shown}/${node.total}`,
         h("span", { class: "dir-ratio-bar" }, h("i", { style: `width: ${ratio}%` })),
       ),

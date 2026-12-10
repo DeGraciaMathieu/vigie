@@ -292,6 +292,12 @@ mark {
   box-shadow: 0 12px 32px var(--shadow);
 }
 
+.settings-option + .settings-label {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
 .settings-label {
   padding: 4px 8px 6px;
   font-size: 11px;

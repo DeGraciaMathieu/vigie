@@ -1,4 +1,5 @@
 mod git;
+mod i18n;
 mod workspace;
 
 use workspace::AppState;
@@ -9,6 +10,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
+            i18n::set_language,
             workspace::launch_args,
             workspace::open_workspace,
             workspace::list_dir,

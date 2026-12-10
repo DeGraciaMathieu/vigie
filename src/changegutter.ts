@@ -1,6 +1,7 @@
 import { RangeSet, RangeSetBuilder, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, gutter } from "@codemirror/view";
 import type { Hunk } from "./api";
+import { t } from "./i18n";
 
 type MarkerKind = Hunk["kind"] | "deleted-file";
 
@@ -29,14 +30,13 @@ const lineClass: Record<MarkerKind, string | null> = {
 };
 
 function label(hunk: Hunk): string {
-  const plural = (count: number, word: string) => `${count} ligne${count > 1 ? "s" : ""} ${word}${count > 1 ? "s" : ""}`;
   switch (hunk.kind) {
     case "added":
-      return plural(hunk.to - hunk.from + 1, "ajoutée");
+      return t.linesAdded(hunk.to - hunk.from + 1);
     case "modified":
-      return `${plural(hunk.to - hunk.from + 1, "modifiée")} (${hunk.removed} avant)`;
+      return t.linesModified(hunk.to - hunk.from + 1, hunk.removed);
     case "deleted":
-      return `${plural(hunk.removed, "supprimée")} ici`;
+      return t.linesDeleted(hunk.removed);
   }
 }
 
@@ -49,7 +49,7 @@ export function changeMarkers(doc: Text, hunks: Hunk[], wholeFileDeleted = false
   const entries: { position: number; marker: ChangeMarker; kind: MarkerKind }[] = [];
 
   if (wholeFileDeleted) {
-    const marker = new ChangeMarker("deleted-file", "Fichier supprimé sur la branche");
+    const marker = new ChangeMarker("deleted-file", t.fileDeleted);
     for (let number = 1; number <= doc.lines; number++) {
       entries.push({ position: doc.line(number).from, marker, kind: "deleted-file" });
     }

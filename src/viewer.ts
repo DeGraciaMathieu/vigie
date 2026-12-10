@@ -17,6 +17,7 @@ import { changeMarkers } from "./changegutter";
 import { basename, contextMenu, formatSize, h, isMod, toast } from "./dom";
 import { languageFor } from "./languages";
 import { vigieHighlight, vigieTheme } from "./theme";
+import { t } from "./i18n";
 
 export interface Tab {
   path: string;
@@ -114,7 +115,7 @@ export class CodeViewer {
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) this.callbacks.onCursorMove();
       }),
-      EditorView.contentAttributes.of({ "aria-readonly": "true", "aria-label": "Code (lecture seule)" }),
+      EditorView.contentAttributes.of({ "aria-readonly": "true", "aria-label": t.codeReadOnly }),
       EditorView.domEventHandlers({
         mousedown: (event, view) => {
           if (event.button !== 0 || !isMod(event)) return false;
@@ -242,15 +243,15 @@ export class CodeViewer {
   private showTabMenu(event: MouseEvent, path: string): void {
     const index = this.order.indexOf(path);
     contextMenu(event, [
-      { label: "Fermer", run: () => this.close(path) },
-      { label: "Fermer les autres", disabled: this.order.length === 1, run: () => this.keepOnly([path], path) },
+      { label: t.close, run: () => this.close(path) },
+      { label: t.closeOthers, disabled: this.order.length === 1, run: () => this.keepOnly([path], path) },
       {
-        label: "Fermer à droite",
+        label: t.closeRight,
         disabled: index === this.order.length - 1,
         run: () => this.keepOnly(this.order.slice(0, index + 1), path),
       },
-      { label: "Fermer à gauche", disabled: index === 0, run: () => this.keepOnly(this.order.slice(index), path) },
-      { label: "Tout fermer", run: () => this.closeAll() },
+      { label: t.closeLeft, disabled: index === 0, run: () => this.keepOnly(this.order.slice(index), path) },
+      { label: t.closeAll, run: () => this.closeAll() },
     ]);
   }
 
@@ -285,8 +286,8 @@ export class CodeViewer {
         state: null,
         scrollTop: 0,
         message: file.binary
-          ? `${basename(path)} est un fichier binaire : il n'est pas affiché.`
-          : `${basename(path)} pèse ${formatSize(file.size)} : trop lourd pour l'aperçu.`,
+          ? t.binaryFile(basename(path))
+          : t.tooLarge(basename(path), formatSize(file.size)),
         diffShown: false,
       };
     }
@@ -328,7 +329,7 @@ export class CodeViewer {
       const file = await api.baseFile(change.oldPath ?? change.path);
       return file.binary || file.tooLarge ? null : file.content;
     } catch (error) {
-      toast(`Impossible de lire l'ancien code : ${error}`);
+      toast(t.cannotReadOriginal(error));
       return null;
     }
   }
@@ -377,7 +378,7 @@ export class CodeViewer {
         const isActive = this.active?.path === path;
         const close = h(
           "button",
-          { class: "tab-close", "aria-label": `Fermer ${basename(path)}`, title: "Fermer" },
+          { class: "tab-close", "aria-label": t.closeTab(basename(path)), title: t.close },
           "×",
         );
         close.addEventListener("click", (event) => {

@@ -1,6 +1,7 @@
 import type { ChangeStatus, FileChange, GitChanges } from "./api";
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
+import { t } from "./i18n";
 
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
   added: "A",
@@ -10,10 +11,10 @@ export const STATUS_LETTER: Record<ChangeStatus, string> = {
 };
 
 export const STATUS_LABEL: Record<ChangeStatus, string> = {
-  added: "Ajouté",
-  modified: "Modifié",
-  deleted: "Supprimé",
-  renamed: "Renommé",
+  added: t.statusAdded,
+  modified: t.statusModified,
+  deleted: t.statusDeleted,
+  renamed: t.statusRenamed,
 };
 
 /** Pastille A / M / D / R, partagée par la liste, l'arbre et ⌘P. */
@@ -27,7 +28,7 @@ export function statusBadge(change: FileChange): HTMLElement {
 
 export function lineStats(change: FileChange): HTMLElement | null {
   if (change.additions === null && change.deletions === null) {
-    return h("span", { class: "change-stats" }, "binaire");
+    return h("span", { class: "change-stats" }, t.binary);
   }
   return h(
     "span",
@@ -115,15 +116,15 @@ export class ChangesPanel {
   private renderHeader(): void {
     const data = this.index.data;
     if (!data) {
-      this.header.replaceChildren(h("div", { class: "changes-message" }, "Lecture de Git…"));
+      this.header.replaceChildren(h("div", { class: "changes-message" }, t.readingGit));
       return;
     }
     if (!data.isRepo) {
-      this.header.replaceChildren(h("div", { class: "changes-message" }, data.message ?? "Pas de dépôt Git."));
+      this.header.replaceChildren(h("div", { class: "changes-message" }, data.message ?? t.noGitRepo));
       return;
     }
 
-    const select = h("select", { class: "base-select", "aria-label": "Branche de comparaison" });
+    const select = h("select", { class: "base-select", "aria-label": t.compareBranch });
     const bases = new Set([...(data.base ? [data.base] : []), ...data.availableBases]);
     for (const base of bases) {
       const option = h("option", { value: base }, base);
@@ -132,7 +133,7 @@ export class ChangesPanel {
     }
     select.addEventListener("change", () => this.callbacks.onBaseChange(select.value));
 
-    const refresh = h("button", { class: "icon-button", title: "Relire les changements", "aria-label": "Relire les changements" });
+    const refresh = h("button", { class: "icon-button", title: t.reloadChanges, "aria-label": t.reloadChanges });
     refresh.innerHTML =
       '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>';
     refresh.addEventListener("click", () => this.callbacks.onRefresh());
@@ -174,18 +175,18 @@ export class ChangesPanel {
         "div",
         { class: "changes-branch" },
         h("span", { class: "branch-name", title: data.branch ?? "" }, data.branch ?? "?"),
-        h("span", { class: "branch-vs" }, "comparé à"),
+        h("span", { class: "branch-vs" }, t.comparedTo),
         select,
         refresh,
       ),
       h(
         "div",
         { class: "changes-summary" },
-        `${changes.length} fichier${changes.length > 1 ? "s" : ""} · `,
+        t.summaryFiles(changes.length),
         h("span", { class: "stat-added" }, `+${additions}`),
         " ",
         h("span", { class: "stat-deleted" }, `−${deletions}`),
-        ` · ${data.commits} commit${data.commits > 1 ? "s" : ""}`,
+        t.summaryCommits(data.commits),
       ),
       data.message ? h("div", { class: "changes-message" }, data.message) : null,
       changes.length > 0
@@ -194,15 +195,15 @@ export class ChangesPanel {
             { class: "changes-controls" },
             h(
               "div",
-              { class: "changes-filters", role: "group", "aria-label": "Filtrer les changements" },
-              filterButton("all", "Tout", changes.length),
-              filterButton("uncommitted", "Non commité", uncommitted),
+              { class: "changes-filters", role: "group", "aria-label": t.filterChanges },
+              filterButton("all", t.filterAll, changes.length),
+              filterButton("uncommitted", t.filterUncommitted, uncommitted),
             ),
             h(
               "div",
-              { class: "view-switch", role: "group", "aria-label": "Affichage des changements" },
-              viewButton("list", "Liste"),
-              viewButton("tree", "Arbo"),
+              { class: "view-switch", role: "group", "aria-label": t.changesView },
+              viewButton("list", t.viewList),
+              viewButton("tree", t.viewTree),
             ),
           )
         : null,
@@ -222,7 +223,7 @@ export class ChangesPanel {
         h(
           "div",
           { class: "changes-empty" },
-          this.filter === "uncommitted" ? "Tout est commité." : "Aucun changement sur cette branche.",
+          this.filter === "uncommitted" ? t.allCommitted : t.noChangeHere,
         ),
       );
       return;
@@ -248,7 +249,7 @@ export class ChangesPanel {
         h(
           "div",
           { class: "changes-group" },
-          h("div", { class: "changes-dir", title: dir || "racine" }, dir || "racine du dossier"),
+          h("div", { class: "changes-dir", title: dir || t.root }, dir || t.rootOfFolder),
           ...files.map((change) => this.row(change)),
         ),
       ),
@@ -271,7 +272,7 @@ export class ChangesPanel {
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
-      change.uncommitted ? h("span", { class: "uncommitted-dot", title: "Pas encore commité" }) : null,
+      change.uncommitted ? h("span", { class: "uncommitted-dot", title: t.notCommitted }) : null,
       lineStats(change),
     );
     row.dataset.path = change.path;

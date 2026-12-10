@@ -17,6 +17,7 @@ use std::process::Command;
 use serde::Serialize;
 use tauri::State;
 
+use crate::i18n::tr;
 use crate::workspace::{blocking, looks_binary, resolve, AppState, FileContent, MAX_FILE_BYTES};
 
 const DEFAULT_BASE_NAMES: [&str; 3] = ["main", "master", "develop"];
@@ -89,7 +90,7 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
-        .map_err(|error| format!("Git est introuvable : {error}"))?;
+        .map_err(|error| format!("{}{error}", tr("Git est introuvable : ", "Git not found: ")))?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
@@ -254,7 +255,7 @@ fn safe_relative(path: &str) -> Result<&str, String> {
         || path.contains('\\')
         || path.split('/').any(|segment| segment == "..");
     if suspicious {
-        Err(format!("Chemin refusé : {path}"))
+        Err(format!("{}{path}", tr("Chemin refusé : ", "Path refused: ")))
     } else {
         Ok(path)
     }
@@ -263,7 +264,13 @@ fn safe_relative(path: &str) -> Result<&str, String> {
 fn compute_changes(root: &Path, requested_base: Option<String>) -> GitChanges {
     if git(root, &["rev-parse", "--is-inside-work-tree"]).is_err() {
         return GitChanges {
-            message: Some("Ce dossier n'est pas un dépôt Git (ou Git n'est pas installé).".to_string()),
+            message: Some(
+                tr(
+                    "Ce dossier n'est pas un dépôt Git (ou Git n'est pas installé).",
+                    "This folder isn't a Git repository (or Git isn't installed).",
+                )
+                .to_string(),
+            ),
             ..GitChanges::default()
         };
     }
@@ -282,9 +289,21 @@ fn compute_changes(root: &Path, requested_base: Option<String>) -> GitChanges {
 
     let mut message = None;
     if base.is_none() {
-        message = Some("Aucune branche main ou master trouvée : seules les modifications non commitées sont affichées.".to_string());
+        message = Some(
+            tr(
+                "Aucune branche main ou master trouvée : seules les modifications non commitées sont affichées.",
+                "No main or master branch found: only uncommitted changes are shown.",
+            )
+            .to_string(),
+        );
     } else if merge_base.is_none() && has_commits {
-        message = Some("Pas d'historique commun avec la base : seules les modifications non commitées sont affichées.".to_string());
+        message = Some(
+            tr(
+                "Pas d'historique commun avec la base : seules les modifications non commitées sont affichées.",
+                "No shared history with the base: only uncommitted changes are shown.",
+            )
+            .to_string(),
+        );
     }
 
     let mut changes = Vec::new();
@@ -392,7 +411,7 @@ pub async fn file_hunks(
 #[tauri::command]
 pub async fn base_file(state: State<'_, AppState>, path: String) -> Result<FileContent, String> {
     let (root, merge_base) = state.git_context()?;
-    let merge_base = merge_base.ok_or_else(|| "Pas de version de référence".to_string())?;
+    let merge_base = merge_base.ok_or_else(|| tr("Pas de version de référence", "No reference version").to_string())?;
     blocking(move || {
         let relative = safe_relative(&path)?;
         let bytes = git(&root, &["show", &format!("{merge_base}:./{relative}")])?;

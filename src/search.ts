@@ -1,6 +1,7 @@
 import { api, type SearchMatch } from "./api";
 import { basename, dirname, h, highlight } from "./dom";
 import type { Location } from "./viewer";
+import { t } from "./i18n";
 
 /** Recherche de texte dans tout le dossier, résultats groupés par fichier. */
 export class SearchPanel {
@@ -23,19 +24,19 @@ export class SearchPanel {
     this.input = h("input", {
       class: "search-input",
       type: "text",
-      placeholder: "Rechercher dans le code",
-      "aria-label": "Rechercher dans le code",
+      placeholder: t.searchPlaceholder,
+      "aria-label": t.searchPlaceholder,
       spellcheck: "false",
     });
     this.caseToggle = h(
       "button",
-      { class: "search-case", title: "Respecter la casse", "aria-pressed": "false" },
+      { class: "search-case", title: t.matchCase, "aria-pressed": "false" },
       "Aa",
     );
     this.changedToggle = h(
       "button",
-      { class: "search-scope", title: "Chercher seulement dans les fichiers modifiés sur la branche", "aria-pressed": "false" },
-      "Modifiés seulement",
+      { class: "search-scope", title: t.onlyChangedSearchTitle, "aria-pressed": "false" },
+      t.onlyChangedSearch,
     );
     this.summary = h("div", { class: "search-summary" });
     this.results = h("div", { class: "search-results" });
@@ -85,17 +86,17 @@ export class SearchPanel {
     const query = this.input.value;
     const id = ++this.requestId;
     if (query.trim().length < 2) {
-      this.summary.textContent = query ? "Tapez au moins 2 caractères." : "";
+      this.summary.textContent = query ? t.typeMore : "";
       this.results.replaceChildren();
       return;
     }
     const paths = this.onlyChanged ? this.getChangedPaths() ?? [] : null;
     if (paths && paths.length === 0) {
-      this.summary.textContent = "Aucun fichier modifié sur la branche.";
+      this.summary.textContent = t.noChangedFile;
       this.results.replaceChildren();
       return;
     }
-    this.summary.textContent = "Recherche…";
+    this.summary.textContent = t.searching;
     try {
       const result = await api.searchText(query, this.caseSensitive, paths);
       if (id !== this.requestId) return; // une recherche plus récente est partie entre-temps
@@ -112,9 +113,7 @@ export class SearchPanel {
       list.push(match);
       byFile.set(match.path, list);
     }
-    const count = `${matches.length}${truncated ? "+" : ""} résultat${matches.length > 1 ? "s" : ""}`;
-    this.summary.textContent =
-      matches.length === 0 ? "Aucun résultat." : `${count} dans ${byFile.size} fichier${byFile.size > 1 ? "s" : ""}`;
+    this.summary.textContent = matches.length === 0 ? t.noResult : t.results(matches.length, truncated, byFile.size);
 
     this.results.replaceChildren(
       ...[...byFile].map(([path, fileMatches]) =>

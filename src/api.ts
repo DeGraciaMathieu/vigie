@@ -71,6 +71,7 @@ export interface LaunchArgs {
 
 /** Les seules commandes du backend : toutes en lecture. */
 export const api = {
+  setLanguage: (language: string) => invoke<void>("set_language", { language }),
   launchArgs: () => invoke<LaunchArgs>("launch_args"),
   openWorkspace: (path: string) => invoke<WorkspaceInfo>("open_workspace", { path }),
   listDir: (path: string) => invoke<Entry[]>("list_dir", { path }),
