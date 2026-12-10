@@ -1277,3 +1277,35 @@ kbd {
 .cm-line-added { background: rgba(79, 191, 116, 0.07); }
 .cm-line-modified { background: rgba(61, 214, 196, 0.07); }
 .cm-line-deleted-file { background: rgba(229, 115, 126, 0.06); }
+
+/* ---------------------------------------------------------------- écrans non Retina */
+
+/* En 1x, le lissage fin et les tailles sous 12 px rendent le texte baveux. */
+@media (max-resolution: 1dppx) {
+  html,
+  body {
+    -webkit-font-smoothing: auto;
+  }
+
+  .panel-header,
+  .statusbar,
+  .recent h2,
+  .status-text,
+  .change-stats,
+  .uncommitted-chip,
+  .tab-count,
+  .filter-count,
+  .changes-dir,
+  .view-switch button,
+  .dir-ratio {
+    font-size: 12px;
+  }
+
+  .status-badge {
+    font-size: 11.5px;
+  }
+
+  .new-dir-tag {
+    font-size: 11px;
+  }
+}
