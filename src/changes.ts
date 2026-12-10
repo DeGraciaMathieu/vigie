@@ -96,11 +96,7 @@ export class ChangesPanel {
     private readonly callbacks: Callbacks,
   ) {
     container.append(this.header, this.list);
-    this.tree = new ChangeTree(
-      this.list,
-      (change, prefix, depth) => this.row(change, prefix, depth),
-      (path) => this.callbacks.onOpen(path),
-    );
+    this.tree = new ChangeTree(this.list, (change, prefix, depth) => this.row(change, prefix, depth));
   }
 
   render(index: ChangeIndex): void {

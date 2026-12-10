@@ -52,15 +52,11 @@ const byName = (a: DirNode, b: DirNode) => a.name.localeCompare(b.name);
 
 /**
  * Vue « Arbo » du panneau Changements : l'arbre réel du projet réduit aux chemins qui mènent à un changement.
- * Chaque dossier dit combien de ses fichiers ont bougé, et les fichiers intacts restent repliés à côté.
+ * Chaque dossier dit combien de ses fichiers ont bougé.
  */
 export class ChangeTree {
   /** Dossiers modifiés refermés (ouverts par défaut). */
   private readonly collapsed = new Set<string>();
-  /** Dossiers dont on a déplié les voisins intacts. */
-  private readonly openNeighbours = new Set<string>();
-  /** Dossiers intacts ouverts parmi les voisins. */
-  private readonly openIntact = new Set<string>();
 
   private root = dirNode("");
   private changes = new Map<string, FileChange>();
@@ -69,7 +65,6 @@ export class ChangeTree {
   constructor(
     private readonly container: HTMLElement,
     private readonly changeRow: ChangeRow,
-    private readonly onOpen: (path: string) => void,
   ) {}
 
   render(paths: string[], changes: FileChange[], onlyUncommitted: boolean): void {
@@ -99,30 +94,16 @@ export class ChangeTree {
     return [...node.dirs.values()].filter((dir) => dir.shown > 0).sort(byName);
   }
 
-  private intactDirs(node: DirNode): DirNode[] {
-    return [...node.dirs.values()].filter((dir) => dir.shown === 0).sort(byName);
-  }
-
-  private intactFiles(node: DirNode): string[] {
-    return node.files.filter((path) => !this.changes.has(path));
-  }
-
-  /** Avec le filtre « Non commité », on ne regarde que le travail en cours : pas de voisins. */
-  private hasNeighbours(node: DirNode): boolean {
-    return !this.onlyUncommitted && (this.intactDirs(node).length > 0 || this.intactFiles(node).length > 0);
-  }
-
   private renderChildren(node: DirNode, depth: number, rows: HTMLElement[]): void {
     for (const dir of this.changedDirs(node)) this.renderChangedDir(dir, depth, rows);
     for (const change of this.shownFiles(node)) rows.push(this.changeRow(change, "", depth));
-    if (this.hasNeighbours(node)) this.renderNeighbours(node, depth, rows);
   }
 
   private renderChangedDir(start: DirNode, depth: number, rows: HTMLElement[]): void {
     // Un dossier qui ne mène qu'à un seul enfant se replie dans le nom de cet enfant.
     const names = [start.name];
     let node = start;
-    while (!this.hasNeighbours(node)) {
+    while (true) {
       const dirs = this.changedDirs(node);
       const files = this.shownFiles(node);
       if (dirs.length === 1 && files.length === 0) {
@@ -163,62 +144,9 @@ export class ChangeTree {
     if (open) this.renderChildren(node, depth + 1, rows);
   }
 
-  private renderNeighbours(node: DirNode, depth: number, rows: HTMLElement[]): void {
-    const dirs = this.intactDirs(node);
-    const files = this.intactFiles(node);
-    if (!this.openNeighbours.has(node.path)) {
-      const row = h("button", { class: "neighbours-row", style: `--depth: ${depth}` }, `+ ${neighboursLabel(dirs.length, files.length)}`);
-      row.addEventListener("click", () => {
-        this.openNeighbours.add(node.path);
-        this.redraw();
-      });
-      rows.push(row);
-      return;
-    }
-    for (const dir of dirs) this.renderIntactDir(dir, depth, rows);
-    for (const path of files) rows.push(this.intactFileRow(path, depth));
-  }
-
-  private renderIntactDir(node: DirNode, depth: number, rows: HTMLElement[]): void {
-    const open = this.openIntact.has(node.path);
-    const row = h(
-      "button",
-      { class: "change-dir-row is-intact", style: `--depth: ${depth}`, title: node.path, "aria-expanded": String(open) },
-      this.chevron(open),
-      h("span", { class: "change-name" }, node.name),
-      h("span", { class: "dir-ratio" }, String(node.total)),
-    );
-    row.addEventListener("click", () => {
-      if (open) this.openIntact.delete(node.path);
-      else this.openIntact.add(node.path);
-      this.redraw();
-    });
-    rows.push(row);
-    if (!open) return;
-    for (const dir of [...node.dirs.values()].sort(byName)) this.renderIntactDir(dir, depth + 1, rows);
-    for (const path of node.files) rows.push(this.intactFileRow(path, depth + 1));
-  }
-
-  private intactFileRow(path: string, depth: number): HTMLElement {
-    const row = h(
-      "button",
-      { class: "change-row is-intact", style: `--depth: ${depth}`, title: path },
-      h("span", { class: "change-name" }, basename(path)),
-    );
-    row.dataset.path = path;
-    row.addEventListener("click", () => this.onOpen(path));
-    return row;
-  }
-
   private chevron(open: boolean): HTMLElement {
     const icon = h("span", { class: "tree-chevron" });
     icon.innerHTML = chevron(open);
     return icon;
   }
-}
-
-function neighboursLabel(dirs: number, files: number): string {
-  const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
-  const parts = [dirs ? plural(dirs, "dossier") : "", files ? plural(files, "fichier") : ""].filter(Boolean);
-  return `${parts.join(" et ")} ${dirs + files > 1 ? "inchangés" : "inchangé"}`;
 }
