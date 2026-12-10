@@ -14,7 +14,104 @@
   --accent-soft: #7fe6d9;
   --accent-bg: #13202a;
   --warn: #f5bd6e;
+  --text-strong: #e6f7f4;
+  --text-faint: #5d6a78;
+  --border-hover: #3a4757;
+  --on-accent: #06201c;
+  --bg-float: #141b23;
+  --border-float: #2f3b4a;
+  --overlay: rgba(5, 8, 11, 0.55);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --scrollbar: #232c37;
+  --mark: rgba(242, 165, 65, 0.28);
+  --highlight: #f2a541;
+  --warn-bg: #1e1912;
+  --warn-border: #4a3a22;
+  --added: #9be3b0;
+  --added-soft: #c3f0d0;
+  --added-border: #2f5a3d;
+  --deleted: #f3a6ac;
+  --renamed: #c4b5fd;
+  --gutter-added: #4fbf74;
+  --gutter-deleted: #c25c66;
+  --gutter-deleted-mark: #e5737e;
+  --line-added: rgba(79, 191, 116, 0.07);
+  --line-modified: rgba(61, 214, 196, 0.07);
+  --line-deleted: rgba(229, 115, 126, 0.06);
+  --editor-active-line: #141b23;
+  --editor-selection: #24405a;
+  --editor-selection-match: #1d2c3b;
+  --editor-gutter: #7d8a97;
+  --editor-bracket: #1f3a3a;
+  --editor-search: #4a3a22;
+  --editor-search-current: #7a5a22;
+  --syn-keyword: #b4a2f0;
+  --syn-type: #7aa2f7;
+  --syn-function: #f5d98b;
+  --syn-string: #9be3b0;
+  --syn-number: #f5a97f;
+  --syn-comment: #7d8a97;
+  --syn-property: #a9c7e8;
+  --syn-tag: #f3a6ac;
+  --syn-heading: #e6edf3;
   color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #fbfcfd;
+  --bg-deep: #eef2f5;
+  --bg-raised: #f3f6f8;
+  --bg-hover: #e6ecf0;
+  --border: #dde4ea;
+  --border-strong: #cbd5dd;
+  --text: #1c2530;
+  --text-soft: #3e4c5a;
+  --text-muted: #66737f;
+  --accent: #0f8f80;
+  --accent-soft: #0b7a6d;
+  --accent-bg: #e0f3f0;
+  --warn: #b26a00;
+  --text-strong: #0b4f47;
+  --text-faint: #9aa6b1;
+  --border-hover: #b4c0ca;
+  --on-accent: #ffffff;
+  --bg-float: #ffffff;
+  --border-float: #cbd5dd;
+  --overlay: rgba(28, 37, 48, 0.25);
+  --shadow: rgba(28, 37, 48, 0.16);
+  --scrollbar: #cfd8df;
+  --mark: rgba(242, 165, 65, 0.35);
+  --highlight: #e08a00;
+  --warn-bg: #fdf4e6;
+  --warn-border: #f0d3a6;
+  --added: #1f8a4c;
+  --added-soft: #1f7a45;
+  --added-border: #b9e0c7;
+  --deleted: #c2364a;
+  --renamed: #7c4dce;
+  --gutter-added: #3fae6a;
+  --gutter-deleted: #d0606b;
+  --gutter-deleted-mark: #d84c5a;
+  --line-added: rgba(63, 174, 106, 0.1);
+  --line-modified: rgba(15, 143, 128, 0.08);
+  --line-deleted: rgba(194, 54, 74, 0.07);
+  --editor-active-line: #f0f4f7;
+  --editor-selection: #cfe3f7;
+  --editor-selection-match: #e3ecf4;
+  --editor-gutter: #8a96a2;
+  --editor-bracket: #d4efea;
+  --editor-search: #fbe6c4;
+  --editor-search-current: #f5cc85;
+  --syn-keyword: #7c4dce;
+  --syn-type: #2f5fd0;
+  --syn-function: #9a6a00;
+  --syn-string: #1f8a4c;
+  --syn-number: #c2561f;
+  --syn-comment: #6b7885;
+  --syn-property: #2b6a9e;
+  --syn-tag: #c2364a;
+  --syn-heading: #0f1720;
+  color-scheme: light;
 }
 
 * {
@@ -49,7 +146,7 @@ button {
 }
 
 mark {
-  background: rgba(242, 165, 65, 0.28);
+  background: var(--mark);
   color: inherit;
   border-radius: 2px;
 }
@@ -122,7 +219,7 @@ mark {
 }
 
 .button:hover {
-  border-color: #3a4757;
+  border-color: var(--border-hover);
 }
 
 .button.ghost {
@@ -132,7 +229,7 @@ mark {
 
 .button.primary {
   background: var(--accent);
-  color: #06201c;
+  color: var(--on-accent);
   border: 0;
   font-weight: 600;
   font-size: 14px;
@@ -164,6 +261,52 @@ mark {
 .icon-button:hover {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+.settings {
+  position: relative;
+}
+
+.settings-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 160px;
+  padding: 6px;
+  background: var(--bg-float);
+  border: 1px solid var(--border-float);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px var(--shadow);
+  z-index: 15;
+}
+
+.settings-label {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.settings-option {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text-soft);
+}
+
+.settings-option:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.settings-option[aria-checked="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-soft);
 }
 
 .body {
@@ -276,7 +419,7 @@ body.resizing {
 
 .tree-row.active {
   background: var(--accent-bg);
-  color: #e6f7f4;
+  color: var(--text-strong);
 }
 
 .tree-chevron {
@@ -300,7 +443,7 @@ body.resizing {
 }
 
 .tree-error {
-  color: #f3a6ac;
+  color: var(--deleted);
   padding-left: 10px;
 }
 
@@ -490,7 +633,7 @@ body.resizing {
   justify-content: space-between;
   gap: 12px;
   padding: 3px 8px 3px 16px;
-  border-bottom: 1px solid #1a222c;
+  border-bottom: 1px solid var(--bg-hover);
   flex: none;
 }
 
@@ -505,7 +648,7 @@ body.resizing {
 }
 
 .breadcrumb-separator {
-  color: #5d6a78;
+  color: var(--text-faint);
 }
 
 .breadcrumb-current {
@@ -668,7 +811,7 @@ kbd {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 11, 0.55);
+  background: var(--overlay);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -678,10 +821,10 @@ kbd {
 
 .quickopen {
   width: min(640px, calc(100vw - 48px));
-  background: #141b23;
-  border: 1px solid #2f3b4a;
+  background: var(--bg-float);
+  border: 1px solid var(--border-float);
   border-radius: 12px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 24px 64px var(--shadow);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -742,12 +885,12 @@ kbd {
   left: 50%;
   bottom: 40px;
   transform: translate(-50%, 12px);
-  background: #1a222c;
-  border: 1px solid #2f3b4a;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-float);
   border-radius: 10px;
   padding: 10px 16px;
   color: var(--text);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px var(--shadow);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.18s, transform 0.18s;
@@ -765,7 +908,7 @@ kbd {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232c37;
+  background: var(--scrollbar);
   border-radius: 10px;
   border: 2px solid var(--bg);
 }
@@ -776,10 +919,10 @@ kbd {
 
 /* ---------------------------------------------------------------- changements Git */
 
-.status-added { --status: #9be3b0; }
-.status-modified { --status: #7fe6d9; }
-.status-deleted { --status: #f3a6ac; }
-.status-renamed { --status: #c4b5fd; }
+.status-added { --status: var(--added); }
+.status-modified { --status: var(--accent-soft); }
+.status-deleted { --status: var(--deleted); }
+.status-renamed { --status: var(--renamed); }
 
 .status-badge {
   display: inline-grid;
@@ -811,22 +954,22 @@ kbd {
   white-space: nowrap;
 }
 
-.stat-added { color: #9be3b0; }
-.stat-deleted { color: #f3a6ac; }
+.stat-added { color: var(--added); }
+.stat-deleted { color: var(--deleted); }
 
 .uncommitted-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #f2a541;
+  background: var(--highlight);
   flex: none;
 }
 
 .uncommitted-chip {
   font-size: 11px;
   color: var(--warn);
-  border: 1px solid #4a3a22;
-  background: #1e1912;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
   border-radius: 999px;
   padding: 1px 8px;
   white-space: nowrap;
@@ -1101,14 +1244,14 @@ kbd {
 }
 
 .dir-ratio.full .dir-ratio-bar i {
-  background: #9be3b0;
+  background: var(--added);
 }
 
 .new-dir-tag {
   flex: none;
   font-size: 10px;
-  color: #9be3b0;
-  border: 1px solid #2f5a3d;
+  color: var(--added);
+  border: 1px solid var(--added-border);
   border-radius: 4px;
   padding: 0 4px;
 }
@@ -1135,7 +1278,7 @@ kbd {
   color: var(--text);
 }
 
-.tree-row.changed-added .tree-name { color: #c3f0d0; }
+.tree-row.changed-added .tree-name { color: var(--added-soft); }
 
 /* barre du fichier */
 
@@ -1217,9 +1360,9 @@ kbd {
   border-radius: 2px;
 }
 
-.cm-change-added { background: #4fbf74; }
+.cm-change-added { background: var(--gutter-added); }
 .cm-change-modified { background: var(--accent); }
-.cm-change-deleted-file { background: #c25c66; }
+.cm-change-deleted-file { background: var(--gutter-deleted); }
 
 /* Lignes supprimées : un petit triangle rouge sous la ligne où elles se trouvaient. */
 .cm-change-deleted {
@@ -1233,14 +1376,14 @@ kbd {
   position: absolute;
   left: 0;
   bottom: -4px;
-  border-left: 6px solid #e5737e;
+  border-left: 6px solid var(--gutter-deleted-mark);
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;
 }
 
-.cm-line-added { background: rgba(79, 191, 116, 0.07); }
-.cm-line-modified { background: rgba(61, 214, 196, 0.07); }
-.cm-line-deleted-file { background: rgba(229, 115, 126, 0.06); }
+.cm-line-added { background: var(--line-added); }
+.cm-line-modified { background: var(--line-modified); }
+.cm-line-deleted-file { background: var(--line-deleted); }
 
 /* ---------------------------------------------------------------- écrans non Retina */
 

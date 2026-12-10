@@ -10,6 +10,7 @@ import { SearchPanel } from "./search";
 
 const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
+const THEME_KEY = "vigie.theme";
 const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
 // ---------------------------------------------------------------- mise en page
@@ -25,6 +26,8 @@ const ICONS = {
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
   up: '<path d="M18 15l-6-6-6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
+  settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/>',
 };
 
@@ -41,6 +44,22 @@ const openFolderButton = withIcon(
 );
 const quickOpenButton = h("button", { class: "button ghost", title: `Aller au fichier (${modKey}P)` }, `Aller au fichier  ${modKey}P`);
 const readOnlyBadge = withIcon(h("div", { class: "badge" }, "Lecture seule"), icon(ICONS.lock, 12));
+const settingsButton = withIcon(
+  h("button", { class: "icon-button", title: "Réglages", "aria-label": "Réglages", "aria-haspopup": "menu", "aria-expanded": "false" }),
+  icon(ICONS.settings, 16),
+);
+const themeButtons = {
+  dark: h("button", { class: "settings-option", role: "menuitemradio" }, "Sombre"),
+  light: h("button", { class: "settings-option", role: "menuitemradio" }, "Clair"),
+};
+const settingsMenu = h(
+  "div",
+  { class: "settings-menu", role: "menu", hidden: true },
+  h("div", { class: "settings-label" }, "Thème"),
+  themeButtons.dark,
+  themeButtons.light,
+);
+const settings = h("div", { class: "settings" }, settingsButton, settingsMenu);
 
 const changesCount = h("span", { class: "tab-count", hidden: true });
 const changesTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, "Changements", changesCount);
@@ -111,7 +130,7 @@ const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, welcome, 
 const app = h(
   "div",
   { class: "app" },
-  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, h("div", { class: "spacer" }), readOnlyBadge),
+  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, h("div", { class: "spacer" }), readOnlyBadge, settings),
   h("div", { class: "body" }, sidebar, resizer, main),
 );
 document.querySelector("#app")!.append(app);
@@ -482,6 +501,37 @@ function rememberRecent(info: WorkspaceInfo): void {
   }
 }
 
+// ---------------------------------------------------------------- thème
+
+type Theme = keyof typeof themeButtons;
+
+function loadTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function applyTheme(theme: Theme): void {
+  document.documentElement.dataset.theme = theme;
+  for (const [name, button] of Object.entries(themeButtons)) button.setAttribute("aria-checked", String(name === theme));
+}
+
+function chooseTheme(theme: Theme): void {
+  applyTheme(theme);
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // stockage indisponible : le thème reviendra au sombre au prochain lancement
+  }
+}
+
+function toggleSettings(open = settingsMenu.hidden): void {
+  settingsMenu.hidden = !open;
+  settingsButton.setAttribute("aria-expanded", String(open));
+}
+
 // ---------------------------------------------------------------- événements
 
 openFolderButton.addEventListener("click", () => void chooseFolder());
@@ -505,8 +555,15 @@ refreshTreeButton.addEventListener("click", () => {
   void loadChanges();
 });
 reloadFileButton.addEventListener("click", () => void refreshChanges());
+settingsButton.addEventListener("click", () => toggleSettings());
+themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
+themeButtons.light.addEventListener("click", () => chooseTheme("light"));
+document.addEventListener("pointerdown", (event) => {
+  if (!settings.contains(event.target as Node)) toggleSettings(false);
+});
 
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") toggleSettings(false);
   if (event.key === "Meta" || event.key === "Control") document.body.classList.add("mod-held");
   if (!isMod(event)) return;
   const key = event.key.toLowerCase();
@@ -556,6 +613,7 @@ resizer.addEventListener("pointerdown", (event) => {
 
 // ---------------------------------------------------------------- démarrage
 
+applyTheme(loadTheme());
 renderActive(null);
 void (async () => {
   // Priorité au dossier passé en ligne de commande (`vigie .`), sinon le dernier ouvert.
