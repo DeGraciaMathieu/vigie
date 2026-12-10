@@ -167,6 +167,7 @@ const changesPanel = new ChangesPanel(changesContainer, {
     void refreshChanges(base);
   },
   onRefresh: () => void refreshChanges(),
+  getFiles: () => getFiles(),
 });
 
 // ---------------------------------------------------------------- actions
@@ -231,8 +232,9 @@ async function loadChanges(base?: string): Promise<void> {
 
 /** Relit Git, la liste des fichiers et le fichier affiché : après un passage de l'agent. */
 async function refreshChanges(base?: string): Promise<void> {
-  await loadChanges(base);
+  // Relancé avant Git, pour que la vue Arbo compte les fichiers créés par l'agent.
   void getFiles(true);
+  await loadChanges(base);
   if (currentTab) await viewer.reload();
   if (!currentTab) renderWelcome();
 }

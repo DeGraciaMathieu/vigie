@@ -30,6 +30,10 @@ export function append(parent: Element, ...children: Child[]): void {
   }
 }
 
+/** Chevron des dossiers, partagé par l'arborescence et la vue Arbo des changements. */
+export const chevron = (open: boolean) =>
+  `<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="${open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"}"/></svg>`;
+
 export function basename(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }

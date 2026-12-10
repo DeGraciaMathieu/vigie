@@ -1,4 +1,5 @@
 import type { ChangeStatus, FileChange, GitChanges } from "./api";
+import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
@@ -68,26 +69,38 @@ export class ChangeIndex {
 }
 
 type Filter = "all" | "uncommitted";
+type View = "list" | "tree";
 
 interface Callbacks {
   onOpen: (path: string) => void;
   onBaseChange: (base: string) => void;
   onRefresh: () => void;
+  /** Tous les fichiers du dossier, pour situer les changements dans la vue Arbo. */
+  getFiles: () => Promise<string[]>;
 }
 
 /** Panneau « Changements » : ce qui a bougé sur la branche, groupé par dossier. */
 export class ChangesPanel {
   private readonly header = h("div", { class: "changes-header" });
   private readonly list = h("div", { class: "changes-list" });
+  private readonly tree: ChangeTree;
   private filter: Filter = "all";
+  private view: View = "tree";
   private index = new ChangeIndex(null);
   private activePath: string | null = null;
+  /** Écarte une vue Arbo dont la liste des fichiers arrive après un nouveau rendu. */
+  private renderToken = 0;
 
   constructor(
     container: HTMLElement,
     private readonly callbacks: Callbacks,
   ) {
     container.append(this.header, this.list);
+    this.tree = new ChangeTree(
+      this.list,
+      (change, prefix, depth) => this.row(change, prefix, depth),
+      (path) => this.callbacks.onOpen(path),
+    );
   }
 
   render(index: ChangeIndex): void {
@@ -148,6 +161,16 @@ export class ChangesPanel {
       return button;
     };
 
+    const viewButton = (value: View, label: string) => {
+      const button = h("button", { "aria-pressed": String(this.view === value) }, label);
+      button.addEventListener("click", () => {
+        this.view = value;
+        this.renderHeader();
+        this.renderList();
+      });
+      return button;
+    };
+
     this.header.replaceChildren();
     append(
       this.header,
@@ -172,15 +195,26 @@ export class ChangesPanel {
       changes.length > 0
         ? h(
             "div",
-            { class: "changes-filters", role: "group", "aria-label": "Filtrer les changements" },
-            filterButton("all", "Tout", changes.length),
-            filterButton("uncommitted", "Non commité", uncommitted),
+            { class: "changes-controls" },
+            h(
+              "div",
+              { class: "changes-filters", role: "group", "aria-label": "Filtrer les changements" },
+              filterButton("all", "Tout", changes.length),
+              filterButton("uncommitted", "Non commité", uncommitted),
+            ),
+            h(
+              "div",
+              { class: "view-switch", role: "group", "aria-label": "Affichage des changements" },
+              viewButton("list", "Liste"),
+              viewButton("tree", "Arbo"),
+            ),
           )
         : null,
     );
   }
 
   private renderList(): void {
+    const token = ++this.renderToken;
     const data = this.index.data;
     if (!data?.isRepo) {
       this.list.replaceChildren();
@@ -195,6 +229,15 @@ export class ChangesPanel {
           this.filter === "uncommitted" ? "Tout est commité." : "Aucun changement sur cette branche.",
         ),
       );
+      return;
+    }
+
+    if (this.view === "tree") {
+      void this.callbacks.getFiles().then((files) => {
+        if (token !== this.renderToken) return;
+        this.tree.render(files, data.changes, this.filter === "uncommitted");
+        this.setActive(this.activePath);
+      });
       return;
     }
 
@@ -216,17 +259,19 @@ export class ChangesPanel {
     );
   }
 
-  private row(change: FileChange): HTMLElement {
+  private row(change: FileChange, prefix = "", depth?: number): HTMLElement {
     const row = h(
       "button",
       {
         class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}`,
+        style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },
       statusBadge(change),
       h(
         "span",
         { class: "change-name" },
+        prefix ? h("span", { class: "change-prefix" }, prefix) : null,
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),

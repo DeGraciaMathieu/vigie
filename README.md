@@ -34,6 +34,7 @@ L'app construite accepte les mêmes arguments : `Vigie ~/code/mon-projet`.
 - **Point de comparaison** : le merge-base, c'est-à-dire l'endroit où la branche a quitté sa base. Ce qui a été mergé sur `main` depuis n'apparaît donc pas. La base est devinée (`origin/HEAD`, puis `main`, `master`, `develop`, en prenant la version locale ou distante la plus à jour) et peut se changer dans le panneau.
 - **Ce qui est compté** : les commits de la branche, les modifications pas encore commitées et les fichiers nouveaux pas encore ajoutés à Git (souvent le travail en cours d'un agent).
 - **Panneau Changements** : fichiers groupés par dossier, avec leur statut (A, M, D, R), leurs lignes `+/−` et une pastille orange s'ils ne sont pas commités. Un filtre « Non commité » isole le travail en cours.
+- **Vue Arbo** : l'arbre réel du projet, réduit aux chemins qui mènent à un changement. Chaque dossier indique combien de ses fichiers ont changé (`2/23`), un dossier créé par la branche est marqué « nouveau », et les dossiers qui ne mènent qu'à un seul changement se replient dans son nom (`Actions/RefundOrder.php`). Les fichiers intacts restent repliés derrière « + 8 fichiers inchangés » et s'ouvrent comme les autres.
 - **Dans le code** : une barre dans la marge et une teinte légère sur les lignes ajoutées ou modifiées, un repère rouge là où des lignes ont été supprimées. Un fichier modifié s'ouvre directement sur son premier changement, et ⌥↓ / ⌥↑ (ou F7 / ⇧F7) passent d'un changement à l'autre.
 - **Fichier supprimé** : il reste lisible, dans sa version de la base.
 - **Ailleurs** : statuts et pastilles dans l'arborescence, avec un filtre « modifiés seulement » ; fichiers modifiés en tête de ⌘P ; recherche limitée aux fichiers modifiés.
@@ -63,6 +64,7 @@ src-tauri/src/git.rs         changements de la branche, blocs modifiés d'un fic
 src/main.ts                  mise en page, raccourcis, enchaînement
 src/viewer.ts                visionneuse CodeMirror + onglets
 src/changes.ts               panneau Changements et index des fichiers modifiés
+src/changetree.ts            vue Arbo du panneau Changements
 src/changegutter.ts          marques de changement dans la marge du code
 src/tree.ts                  arborescence
 src/quickopen.ts             palette ⌘P et recherche floue
