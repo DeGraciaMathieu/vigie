@@ -38,7 +38,7 @@ L'app construite accepte les mêmes arguments : `Vigie ~/code/mon-projet`.
 - **Dans le code** : une barre dans la marge et une teinte légère sur les lignes ajoutées ou modifiées, un repère rouge là où des lignes ont été supprimées. Un fichier modifié s'ouvre directement sur son premier changement, et ⌥↓ / ⌥↑ (ou F7 / ⇧F7) passent d'un changement à l'autre.
 - **Fichier supprimé** : il reste lisible, dans sa version de la base.
 - **Ailleurs** : statuts et pastilles dans l'arborescence, avec un filtre « modifiés seulement » ; fichiers modifiés en tête de ⌘P ; recherche limitée aux fichiers modifiés.
-- **Relire** : le bouton ↻ relit Git et le fichier ouvert, après un passage de l'agent.
+- **Relire** : revenir sur la fenêtre de Vigie relit Git et le fichier ouvert, après un passage de l'agent. Le bouton ↻ fait la même chose à la demande.
 
 Git est appelé en ligne de commande, uniquement en lecture, avec `GIT_OPTIONAL_LOCKS=0` pour ne jamais prendre le verrou de l'index pendant qu'un agent commite.
 

@@ -1,4 +1,5 @@
 import "./styles.css";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, STATUS_LABEL, lineStats, statusBadge } from "./changes";
@@ -558,6 +559,13 @@ reloadFileButton.addEventListener("click", () => void refreshChanges());
 settingsButton.addEventListener("click", () => toggleSettings());
 themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
+// Revenir sur Vigie relit Git et le fichier affiché : l'agent a pu passer entre-temps.
+let refreshing = false;
+void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+  if (!focused || !workspace || refreshing) return;
+  refreshing = true;
+  void refreshChanges().finally(() => (refreshing = false));
+});
 document.addEventListener("pointerdown", (event) => {
   if (!settings.contains(event.target as Node)) toggleSettings(false);
 });
