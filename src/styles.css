@@ -1130,7 +1130,7 @@ kbd {
 .quality-popover {
   position: fixed;
   z-index: 40;
-  width: 320px;
+  width: min(440px, calc(100vw - 16px));
   background: var(--bg-float);
   border: 1px solid var(--border-float);
   border-radius: 10px;
