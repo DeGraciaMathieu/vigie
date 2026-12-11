@@ -89,8 +89,6 @@ export class ChangesPanel {
   private filter: Filter = "all";
   private view: View = "tree";
   private index = new ChangeIndex(null);
-  /** null while the review is running or unavailable. */
-  private review: Review | null = null;
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
   private activePath: string | null = null;
@@ -113,7 +111,6 @@ export class ChangesPanel {
 
   /** Quality findings of the branch (ast-metrics), shown next to the Git changes. */
   setReview(review: Review | null, error: string | null = null): void {
-    this.review = review;
     this.reviewError = error;
     this.findingsByFile = new Map();
     for (const finding of [...(review?.regressions ?? []), ...(review?.improvements ?? [])]) {
@@ -123,22 +120,10 @@ export class ChangesPanel {
     this.renderList();
   }
 
-  /** One line under the summary: what the branch did to the code's quality. */
+  /** Only when ast-metrics failed: the findings themselves live on the file rows. */
   private qualityLine(): HTMLElement | null {
     if (this.reviewError) return h("div", { class: "changes-quality quality-error" }, t.qualityError(this.reviewError));
-    const review = this.review;
-    if (!review) return null;
-    const { high, medium, low, improvements } = review.summary;
-    const regressions = high + medium + low;
-    if (regressions > 0) {
-      return h(
-        "div",
-        { class: `changes-quality ${high > 0 ? "quality-high" : "quality-medium"}` },
-        t.qualitySummary(regressions, high, improvements),
-      );
-    }
-    if (improvements > 0) return h("div", { class: "changes-quality quality-good" }, t.qualityImprovementsOnly(improvements));
-    return h("div", { class: "changes-quality" }, t.qualityNone);
+    return null;
   }
 
   /** One dot per finding, colored by severity; hovering them details each one. */
