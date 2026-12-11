@@ -264,6 +264,7 @@ async function loadChanges(base?: string): Promise<void> {
   renderBranch();
   renderStatus(currentTab);
   void loadReview();
+  void loadRisk();
 }
 
 /** Discards a review that finishes after a newer one started (or another folder opened). */
@@ -280,6 +281,21 @@ async function loadReview(): Promise<void> {
     if (token === reviewToken) changesPanel.setReview(review);
   } catch (error) {
     if (token === reviewToken) changesPanel.setReview(null, String(error));
+  }
+}
+
+let riskToken = 0;
+
+/** Risk of every file (churn × complexity), to spot the hotspots among the changes. */
+async function loadRisk(): Promise<void> {
+  const token = ++riskToken;
+  changesPanel.setRisk([]);
+  if (!workspace || !changes.data?.isRepo || changes.size === 0) return;
+  try {
+    const scores = await api.riskScores();
+    if (token === riskToken) changesPanel.setRisk(scores);
+  } catch {
+    // Risk is a bonus: without it the list simply stays in folder order.
   }
 }
 

@@ -9,14 +9,14 @@
 //! The binary is bundled with the app as a Tauri sidecar
 //! (`scripts/fetch-ast-metrics.mjs` downloads it before dev and build).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::i18n::tr;
-use crate::workspace::{blocking, AppState};
+use crate::workspace::{blocking, current_root, AppState};
 
 #[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -65,6 +65,53 @@ pub struct Review {
     regressions: Vec<ReviewFinding>,
     #[serde(default)]
     improvements: Vec<ReviewFinding>,
+}
+
+/// Risk of one file of the project, as computed by `ast-metrics analyze`.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskScore {
+    /// Path relative to the open folder, like the Git changes.
+    file: String,
+    /// Churn × complexity; the scale is relative to the project, not bounded.
+    score: f64,
+}
+
+/// The slice of the `analyze --report-json` report we read.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AnalyzeReport {
+    #[serde(default)]
+    concerned_files: Vec<AnalyzedFile>,
+}
+
+#[derive(Deserialize)]
+struct AnalyzedFile {
+    /// Absolute path in this report.
+    path: String,
+    #[serde(default)]
+    risk: Option<AnalyzedRisk>,
+}
+
+#[derive(Deserialize)]
+struct AnalyzedRisk {
+    #[serde(default)]
+    score: Option<f64>,
+}
+
+fn risk_scores_of(report: AnalyzeReport, root: &Path) -> Vec<RiskScore> {
+    report
+        .concerned_files
+        .into_iter()
+        .filter_map(|file| {
+            let score = file.risk.and_then(|risk| risk.score)?;
+            let file = Path::new(&file.path)
+                .strip_prefix(root)
+                .map(|path| path.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| file.path.replace('\\', "/"));
+            Some(RiskScore { file, score })
+        })
+        .collect()
 }
 
 /// The bundled binary: next to the app executable, where Tauri puts a sidecar.
@@ -118,6 +165,37 @@ pub async fn code_review(state: State<'_, AppState>) -> Result<Review, String> {
         }
         serde_json::from_slice(&output.stdout)
             .map_err(|error| format!("{}{error}", tr("Rapport ast-metrics illisible : ", "Unreadable ast-metrics report: ")))
+    })
+    .await
+}
+
+/// Risk score (churn × complexity) of every file of the project, by
+/// `ast-metrics analyze`. Heavier than `review` (it walks the whole project),
+/// so the front end calls it in the background; the report only exists as a
+/// file, written to the temporary folder then removed.
+#[tauri::command]
+pub async fn risk_scores(state: State<'_, AppState>) -> Result<Vec<RiskScore>, String> {
+    let root = current_root(&state)?;
+    blocking(move || {
+        let program = sidecar_path()?;
+        let report = std::env::temp_dir().join(format!("vigie-risk-{}.json", std::process::id()));
+        let output = Command::new(program)
+            .arg("analyze")
+            .arg("--report-summary=false")
+            .arg(format!("--report-json={}", report.display()))
+            .arg(".")
+            .current_dir(&root)
+            .output()
+            .map_err(|error| format!("ast-metrics : {error}"))?;
+        if !output.status.success() {
+            let _ = std::fs::remove_file(&report);
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        }
+        let bytes = std::fs::read(&report).map_err(|error| error.to_string())?;
+        let _ = std::fs::remove_file(&report);
+        let parsed: AnalyzeReport = serde_json::from_slice(&bytes)
+            .map_err(|error| format!("{}{error}", tr("Rapport ast-metrics illisible : ", "Unreadable ast-metrics report: ")))?;
+        Ok(risk_scores_of(parsed, &root))
     })
     .await
 }
@@ -192,6 +270,22 @@ mod tests {
         assert!(!review.regressions.is_empty(), "{review:?}");
         assert!(review.regressions.iter().any(|finding| finding.file == "calc.ts"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_an_analyze_report_and_relativizes_paths() {
+        // Output of `ast-metrics analyze --report-json` (v0.44.0), abbreviated.
+        let json = r#"{
+            "concernedFiles": [
+                {"path": "/work/repo/src/changes.ts", "complexity": {"cyclomatic": 30}, "risk": {"score": 1.67}},
+                {"path": "/work/repo/vite.config.ts", "risk": {}},
+                {"path": "/work/repo/README.md"}
+            ],
+            "numberFiles": 3
+        }"#;
+        let report: AnalyzeReport = serde_json::from_slice(json.as_bytes()).unwrap();
+        let scores = risk_scores_of(report, Path::new("/work/repo"));
+        assert_eq!(scores, vec![RiskScore { file: "src/changes.ts".into(), score: 1.67 }]);
     }
 
     #[test]

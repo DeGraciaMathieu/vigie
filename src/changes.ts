@@ -1,4 +1,4 @@
-import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding } from "./api";
+import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "./api";
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
@@ -72,6 +72,7 @@ export class ChangeIndex {
 
 type Filter = "all" | "uncommitted";
 type View = "list" | "tree";
+type Sort = "folder" | "risk";
 
 interface Callbacks {
   onOpen: (path: string) => void;
@@ -88,9 +89,13 @@ export class ChangesPanel {
   private readonly tree: ChangeTree;
   private filter: Filter = "all";
   private view: View = "tree";
+  private sort: Sort = "folder";
   private index = new ChangeIndex(null);
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
+  private riskByPath = new Map<string, number>();
+  /** The riskiest file of the whole project: the 0–100 display is relative to it. */
+  private riskMax = 0;
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -118,6 +123,21 @@ export class ChangesPanel {
     }
     this.renderHeader();
     this.renderList();
+  }
+
+  /** Risk of every file of the project (churn × complexity), to spot hotspots. */
+  setRisk(scores: RiskScore[]): void {
+    this.riskByPath = new Map(scores.map((entry) => [entry.file, entry.score]));
+    this.riskMax = scores.reduce((max, entry) => Math.max(max, entry.score), 0);
+    this.renderHeader();
+    this.renderList();
+  }
+
+  /** 0–100 relative to the riskiest file of the project, or null when unknown. */
+  private riskPercent(path: string): number | null {
+    const score = this.riskByPath.get(path);
+    if (score === undefined || this.riskMax <= 0) return null;
+    return Math.round((score / this.riskMax) * 100);
   }
 
   /** Only when ast-metrics failed: the findings themselves live on the file rows. */
@@ -185,6 +205,24 @@ export class ChangesPanel {
       return button;
     };
 
+    const sortButton = () => {
+      const button = h(
+        "button",
+        {
+          class: `filter-chip${this.sort === "risk" ? " active" : ""}`,
+          "aria-pressed": String(this.sort === "risk"),
+          title: t.sortRiskTitle,
+        },
+        t.sortRisk,
+      );
+      button.addEventListener("click", () => {
+        this.sort = this.sort === "risk" ? "folder" : "risk";
+        this.renderHeader();
+        this.renderList();
+      });
+      return button;
+    };
+
     const viewButton = (value: View, label: string) => {
       const button = h("button", { "aria-pressed": String(this.view === value) }, label);
       button.addEventListener("click", () => {
@@ -226,6 +264,7 @@ export class ChangesPanel {
               { class: "changes-filters", role: "group", "aria-label": t.filterChanges },
               filterButton("all", t.filterAll, changes.length),
               filterButton("uncommitted", t.filterUncommitted, uncommitted),
+              this.view === "list" && this.riskMax > 0 ? sortButton() : null,
             ),
             h(
               "div",
@@ -267,6 +306,16 @@ export class ChangesPanel {
       return;
     }
 
+    if (this.sort === "risk" && this.riskMax > 0) {
+      const sorted = [...changes].sort(
+        (a, b) => (this.riskByPath.get(b.path) ?? -1) - (this.riskByPath.get(a.path) ?? -1),
+      );
+      this.list.replaceChildren(
+        h("div", { class: "changes-group" }, ...sorted.map((change) => this.row(change, "", undefined, true))),
+      );
+      return;
+    }
+
     const groups = new Map<string, FileChange[]>();
     for (const change of changes) {
       const dir = dirname(change.path);
@@ -285,11 +334,13 @@ export class ChangesPanel {
     );
   }
 
-  private row(change: FileChange, prefix = "", depth?: number): HTMLElement {
+  private row(change: FileChange, prefix = "", depth?: number, showRisk = false): HTMLElement {
+    const risk = this.riskPercent(change.path);
+    const riskLevel = risk === null ? null : risk >= 66 ? "high" : risk >= 33 ? "medium" : null;
     const row = h(
       "button",
       {
-        class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}`,
+        class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}${riskLevel ? ` risk-${riskLevel}` : ""}`,
         style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },
@@ -303,7 +354,9 @@ export class ChangesPanel {
       ),
       change.uncommitted ? h("span", { class: "uncommitted-dot", title: t.notCommitted }) : null,
       this.qualityBadge(change.path),
-      lineStats(change),
+      showRisk && risk !== null
+        ? h("span", { class: `risk-score${riskLevel ? ` risk-${riskLevel}` : ""}`, title: t.riskTitle(risk) }, String(risk))
+        : lineStats(change),
     );
     row.dataset.path = change.path;
     row.addEventListener("click", () => this.callbacks.onOpen(change.path));
