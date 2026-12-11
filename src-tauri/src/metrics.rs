@@ -103,13 +103,16 @@ fn risk_scores_of(report: AnalyzeReport, root: &Path) -> Vec<RiskScore> {
     report
         .concerned_files
         .into_iter()
-        .filter_map(|file| {
-            let score = file.risk.and_then(|risk| risk.score)?;
+        .map(|file| {
+            // `risk.score` is serialized with omitempty: absent means 0 (a file
+            // git left alone this year), not unknown. Every analyzed file gets
+            // a score, so the front end can tell "calm" from "not analyzed".
+            let score = file.risk.and_then(|risk| risk.score).unwrap_or(0.0);
             let file = Path::new(&file.path)
                 .strip_prefix(root)
                 .map(|path| path.to_string_lossy().replace('\\', "/"))
                 .unwrap_or_else(|_| file.path.replace('\\', "/"));
-            Some(RiskScore { file, score })
+            RiskScore { file, score }
         })
         .collect()
 }
@@ -285,7 +288,15 @@ mod tests {
         }"#;
         let report: AnalyzeReport = serde_json::from_slice(json.as_bytes()).unwrap();
         let scores = risk_scores_of(report, Path::new("/work/repo"));
-        assert_eq!(scores, vec![RiskScore { file: "src/changes.ts".into(), score: 1.67 }]);
+        assert_eq!(
+            scores,
+            vec![
+                RiskScore { file: "src/changes.ts".into(), score: 1.67 },
+                // `omitempty` leaves a zero score out of the report: analyzed files without one are calm, not unknown.
+                RiskScore { file: "vite.config.ts".into(), score: 0.0 },
+                RiskScore { file: "README.md".into(), score: 0.0 },
+            ]
+        );
     }
 
     #[test]
