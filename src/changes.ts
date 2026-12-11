@@ -2,6 +2,7 @@ import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding } from
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
+import { hideQualityPopover, qualityDots } from "./qualitypopover";
 
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
   added: "A",
@@ -140,14 +141,11 @@ export class ChangesPanel {
     return h("div", { class: "changes-quality" }, t.qualityNone);
   }
 
-  /** ▲ on a file the branch degraded, ✓ on one it only improved. */
+  /** One dot per finding, colored by severity; hovering them details each one. */
   private qualityBadge(path: string): HTMLElement | null {
     const findings = this.findingsByFile.get(path);
     if (!findings?.length) return null;
-    const severities = findings.filter((finding) => finding.kind === "regression").map((finding) => finding.severity);
-    const worst = severities.includes("high") ? "high" : severities.includes("medium") ? "medium" : severities.includes("low") ? "low" : null;
-    const title = [t.qualityBadge(findings.length), ...findings.map((finding) => (finding.subject ? `${finding.subject} — ${finding.message}` : finding.message))].join("\n");
-    return h("span", { class: `review-badge ${worst ? `severity-${worst}` : "improvement"}`, title }, worst ? "▲" : "✓");
+    return qualityDots(path, findings);
   }
 
   setActive(path: string | null): void {
@@ -256,6 +254,7 @@ export class ChangesPanel {
   }
 
   private renderList(): void {
+    hideQualityPopover(); // its anchor is about to be replaced
     const token = ++this.renderToken;
     const data = this.index.data;
     if (!data?.isRepo) {
