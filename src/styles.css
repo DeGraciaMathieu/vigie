@@ -1544,6 +1544,21 @@ kbd {
   flex: none;
 }
 
+/* Two marks on a row (status + risk): only the first pushes to the right. */
+.tree-mark + .tree-mark {
+  margin-left: 0;
+}
+
+.tree-risk {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-faint);
+}
+
+.tree-risk.risk-high { color: var(--deleted); }
+.tree-risk.risk-medium { color: var(--warn); }
+
 .tree-dot {
   width: 6px;
   height: 6px;

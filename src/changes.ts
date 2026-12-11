@@ -70,6 +70,32 @@ export class ChangeIndex {
   }
 }
 
+/** Risk of every file of the project, normalized against the riskiest one. */
+export class RiskIndex {
+  private readonly byPath: Map<string, number>;
+  private readonly max: number;
+
+  constructor(scores: RiskScore[] = []) {
+    this.byPath = new Map(scores.map((entry) => [entry.file, entry.score]));
+    this.max = scores.reduce((max, entry) => Math.max(max, entry.score), 0);
+  }
+
+  get empty(): boolean {
+    return this.max <= 0;
+  }
+
+  /** 0–100 relative to the riskiest file of the project, or null when unknown. */
+  percent(path: string): number | null {
+    const score = this.byPath.get(path);
+    if (score === undefined || this.max <= 0) return null;
+    return Math.round((score / this.max) * 100);
+  }
+
+  level(percent: number | null): "high" | "medium" | null {
+    return percent === null ? null : percent >= 66 ? "high" : percent >= 33 ? "medium" : null;
+  }
+}
+
 type Filter = "all" | "uncommitted";
 type View = "list" | "tree";
 type Sort = "folder" | "risk";
@@ -93,9 +119,7 @@ export class ChangesPanel {
   private index = new ChangeIndex(null);
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
-  private riskByPath = new Map<string, number>();
-  /** The riskiest file of the whole project: the 0–100 display is relative to it. */
-  private riskMax = 0;
+  private risk = new RiskIndex();
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -126,22 +150,10 @@ export class ChangesPanel {
   }
 
   /** Risk of every file of the project (churn × complexity), to spot hotspots. */
-  setRisk(scores: RiskScore[]): void {
-    this.riskByPath = new Map(scores.map((entry) => [entry.file, entry.score]));
-    this.riskMax = scores.reduce((max, entry) => Math.max(max, entry.score), 0);
+  setRisk(risk: RiskIndex): void {
+    this.risk = risk;
     this.renderHeader();
     this.renderList();
-  }
-
-  /** 0–100 relative to the riskiest file of the project, or null when unknown. */
-  private riskPercent(path: string): number | null {
-    const score = this.riskByPath.get(path);
-    if (score === undefined || this.riskMax <= 0) return null;
-    return Math.round((score / this.riskMax) * 100);
-  }
-
-  private riskLevel(risk: number | null): "high" | "medium" | null {
-    return risk === null ? null : risk >= 66 ? "high" : risk >= 33 ? "medium" : null;
   }
 
   /** Only when ast-metrics failed: the findings themselves live on the file rows. */
@@ -157,11 +169,11 @@ export class ChangesPanel {
    */
   private qualityIndicator(path: string): HTMLElement | null {
     const findings = this.findingsByFile.get(path);
-    const risk = this.riskPercent(path);
+    const risk = this.risk.percent(path);
     if (risk === null && !findings?.length) return null;
     let indicator: HTMLElement;
     if (risk !== null) {
-      const level = this.riskLevel(risk);
+      const level = this.risk.level(risk);
       indicator = h(
         "span",
         { class: `risk-score${level ? ` risk-${level}` : ""}`, title: findings?.length ? undefined : t.riskTitle(risk) },
@@ -292,7 +304,7 @@ export class ChangesPanel {
               { class: "changes-filters", role: "group", "aria-label": t.filterChanges },
               filterButton("all", t.filterAll, changes.length),
               filterButton("uncommitted", t.filterUncommitted, uncommitted),
-              this.view === "list" && this.riskMax > 0 ? sortButton() : null,
+              this.view === "list" && !this.risk.empty ? sortButton() : null,
             ),
             h(
               "div",
@@ -334,9 +346,9 @@ export class ChangesPanel {
       return;
     }
 
-    if (this.sort === "risk" && this.riskMax > 0) {
+    if (this.sort === "risk" && !this.risk.empty) {
       const sorted = [...changes].sort(
-        (a, b) => (this.riskByPath.get(b.path) ?? -1) - (this.riskByPath.get(a.path) ?? -1),
+        (a, b) => (this.risk.percent(b.path) ?? -1) - (this.risk.percent(a.path) ?? -1),
       );
       this.list.replaceChildren(h("div", { class: "changes-group" }, ...sorted.map((change) => this.row(change))));
       return;
@@ -361,7 +373,7 @@ export class ChangesPanel {
   }
 
   private row(change: FileChange, prefix = "", depth?: number): HTMLElement {
-    const riskLevel = this.riskLevel(this.riskPercent(change.path));
+    const riskLevel = this.risk.level(this.risk.percent(change.path));
     const row = h(
       "button",
       {
