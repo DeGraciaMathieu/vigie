@@ -2,6 +2,7 @@ import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding } from
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
+import { hideQualityPopover, qualityDots } from "./qualitypopover";
 
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
   added: "A",
@@ -88,8 +89,6 @@ export class ChangesPanel {
   private filter: Filter = "all";
   private view: View = "tree";
   private index = new ChangeIndex(null);
-  /** null while the review is running or unavailable. */
-  private review: Review | null = null;
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
   private activePath: string | null = null;
@@ -112,7 +111,6 @@ export class ChangesPanel {
 
   /** Quality findings of the branch (ast-metrics), shown next to the Git changes. */
   setReview(review: Review | null, error: string | null = null): void {
-    this.review = review;
     this.reviewError = error;
     this.findingsByFile = new Map();
     for (const finding of [...(review?.regressions ?? []), ...(review?.improvements ?? [])]) {
@@ -122,32 +120,17 @@ export class ChangesPanel {
     this.renderList();
   }
 
-  /** One line under the summary: what the branch did to the code's quality. */
+  /** Only when ast-metrics failed: the findings themselves live on the file rows. */
   private qualityLine(): HTMLElement | null {
     if (this.reviewError) return h("div", { class: "changes-quality quality-error" }, t.qualityError(this.reviewError));
-    const review = this.review;
-    if (!review) return null;
-    const { high, medium, low, improvements } = review.summary;
-    const regressions = high + medium + low;
-    if (regressions > 0) {
-      return h(
-        "div",
-        { class: `changes-quality ${high > 0 ? "quality-high" : "quality-medium"}` },
-        t.qualitySummary(regressions, high, improvements),
-      );
-    }
-    if (improvements > 0) return h("div", { class: "changes-quality quality-good" }, t.qualityImprovementsOnly(improvements));
-    return h("div", { class: "changes-quality" }, t.qualityNone);
+    return null;
   }
 
-  /** ▲ on a file the branch degraded, ✓ on one it only improved. */
+  /** One dot per finding, colored by severity; hovering them details each one. */
   private qualityBadge(path: string): HTMLElement | null {
     const findings = this.findingsByFile.get(path);
     if (!findings?.length) return null;
-    const severities = findings.filter((finding) => finding.kind === "regression").map((finding) => finding.severity);
-    const worst = severities.includes("high") ? "high" : severities.includes("medium") ? "medium" : severities.includes("low") ? "low" : null;
-    const title = [t.qualityBadge(findings.length), ...findings.map((finding) => (finding.subject ? `${finding.subject} — ${finding.message}` : finding.message))].join("\n");
-    return h("span", { class: `review-badge ${worst ? `severity-${worst}` : "improvement"}`, title }, worst ? "▲" : "✓");
+    return qualityDots(path, findings);
   }
 
   setActive(path: string | null): void {
@@ -256,6 +239,7 @@ export class ChangesPanel {
   }
 
   private renderList(): void {
+    hideQualityPopover(); // its anchor is about to be replaced
     const token = ++this.renderToken;
     const data = this.index.data;
     if (!data?.isRepo) {
