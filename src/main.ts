@@ -263,6 +263,24 @@ async function loadChanges(base?: string): Promise<void> {
   changesCount.textContent = String(changes.size);
   renderBranch();
   renderStatus(currentTab);
+  void loadReview();
+}
+
+/** Discards a review that finishes after a newer one started (or another folder opened). */
+let reviewToken = 0;
+
+/** Asks ast-metrics what the branch did to the code's quality, in the background. */
+async function loadReview(): Promise<void> {
+  const token = ++reviewToken;
+  changesPanel.setReview(null);
+  const data = changes.data;
+  if (!workspace || !data?.isRepo || !data.mergeBase || changes.size === 0) return;
+  try {
+    const review = await api.codeReview();
+    if (token === reviewToken) changesPanel.setReview(review);
+  } catch (error) {
+    if (token === reviewToken) changesPanel.setReview(null, String(error));
+  }
 }
 
 /** Rereads Git, the file list and the displayed file: after the agent has run. */

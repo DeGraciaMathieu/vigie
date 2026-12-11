@@ -20,6 +20,12 @@ added and removed, and an orange dot marks work that isn't committed yet.
 change, with how many of their files moved (`2/23`). A folder created by the branch
 is marked as new.
 
+**Spot what got worse.** Every branch is reviewed by
+[ast-metrics](https://github.com/ast-metrics/ast-metrics), bundled with the app:
+a quality line sums up the regressions and improvements, and a ▲ marks each
+file the branch made more complex or harder to maintain, with the details on
+hover.
+
 **Read the diff in place.** Changed lines are marked in the margin. Turn on
 *Old code* to see the removed lines right above the ones that replaced them.
 Jump from one change to the next with ⌥↓ and ⌥↑.

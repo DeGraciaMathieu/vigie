@@ -1084,6 +1084,27 @@ kbd {
   color: var(--text-soft);
 }
 
+.changes-quality {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.changes-quality.quality-high { color: var(--deleted); }
+.changes-quality.quality-medium { color: var(--warn); }
+.changes-quality.quality-good { color: var(--added); }
+.changes-quality.quality-error { color: var(--text-faint); }
+
+.review-badge {
+  flex: none;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.review-badge.severity-high { color: var(--deleted); }
+.review-badge.severity-medium,
+.review-badge.severity-low { color: var(--warn); }
+.review-badge.improvement { color: var(--added); }
+
 .changes-message,
 .changes-empty {
   font-size: 12px;
