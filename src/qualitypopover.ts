@@ -59,12 +59,23 @@ function scheduleHide(): void {
 }
 
 function attach(anchor: HTMLElement, build: () => HTMLElement): void {
+  // The row's native title (the file path) would pop over the popover.
+  let suppressedTitle: { element: HTMLElement; title: string } | null = null;
   anchor.addEventListener("mouseenter", () => {
+    const row = anchor.closest<HTMLElement>("[title]");
+    if (row) {
+      suppressedTitle = { element: row, title: row.getAttribute("title") ?? "" };
+      row.removeAttribute("title");
+    }
     window.clearTimeout(hideTimer);
     window.clearTimeout(showTimer);
     showTimer = window.setTimeout(() => show(anchor, build()), 150);
   });
   anchor.addEventListener("mouseleave", () => {
+    if (suppressedTitle) {
+      suppressedTitle.element.setAttribute("title", suppressedTitle.title);
+      suppressedTitle = null;
+    }
     window.clearTimeout(showTimer);
     scheduleHide();
   });
