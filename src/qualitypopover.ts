@@ -4,8 +4,6 @@ import { t } from "./i18n";
 
 /** Below this maintainability index, ast-metrics considers a file hard to maintain. */
 const HEALTHY_MAINTAINABILITY = 85;
-/** At most this many dots on a row; the rest becomes a "+n". */
-const MAX_DOTS = 3;
 
 /** Worst first: regressions by severity, then improvements. */
 function rank(finding: ReviewFinding): number {
@@ -22,19 +20,10 @@ function severityLabel(finding: ReviewFinding): string {
   return finding.severity === "high" ? t.severityHigh : finding.severity === "medium" ? t.severityMedium : t.severityLow;
 }
 
-/** One colored dot per finding on the file's row; hovering them opens the popover. */
-export function qualityDots(path: string, findings: ReviewFinding[]): HTMLElement {
+/** Opens the findings popover when `anchor` (the row's score or marker) is hovered. */
+export function qualityPopover(anchor: HTMLElement, path: string, findings: ReviewFinding[], risk: number | null = null): void {
   const sorted = [...findings].sort((a, b) => rank(a) - rank(b));
-  const summary = [t.qualityBadge(sorted.length), ...sorted.map((finding) => finding.message)].join(". ");
-  const dots = h(
-    "span",
-    { class: "quality-dots" },
-    ...sorted.slice(0, MAX_DOTS).map((finding) => h("span", { class: `quality-dot ${severityClass(finding)}`, "aria-hidden": "true" })),
-    sorted.length > MAX_DOTS ? h("span", { class: "quality-dots-more", "aria-hidden": "true" }, `+${sorted.length - MAX_DOTS}`) : null,
-    h("span", { class: "sr-only" }, summary),
-  );
-  attach(dots, () => buildPopover(path, sorted));
-  return dots;
+  attach(anchor, () => buildPopover(path, sorted, risk));
 }
 
 // --- the popover (one at a time, shared by every row) ---
@@ -99,7 +88,7 @@ function show(anchor: HTMLElement, element: HTMLElement): void {
   document.addEventListener("scroll", hideQualityPopover, true);
 }
 
-function buildPopover(path: string, findings: ReviewFinding[]): HTMLElement {
+function buildPopover(path: string, findings: ReviewFinding[], risk: number | null): HTMLElement {
   return h(
     "div",
     { class: "quality-popover", role: "tooltip" },
@@ -110,6 +99,7 @@ function buildPopover(path: string, findings: ReviewFinding[]): HTMLElement {
       h("span", { class: "quality-popover-count" }, t.qualityCount(findings.length)),
     ),
     ...findings.map((finding) => findingBlock(finding)),
+    risk !== null ? h("div", { class: "quality-popover-risk" }, t.riskTitle(risk)) : null,
   );
 }
 

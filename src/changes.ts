@@ -2,7 +2,7 @@ import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding, RiskS
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
-import { hideQualityPopover, qualityDots } from "./qualitypopover";
+import { hideQualityPopover, qualityPopover } from "./qualitypopover";
 
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
   added: "A",
@@ -140,17 +140,45 @@ export class ChangesPanel {
     return Math.round((score / this.riskMax) * 100);
   }
 
+  private riskLevel(risk: number | null): "high" | "medium" | null {
+    return risk === null ? null : risk >= 66 ? "high" : risk >= 33 ? "medium" : null;
+  }
+
   /** Only when ast-metrics failed: the findings themselves live on the file rows. */
   private qualityLine(): HTMLElement | null {
     if (this.reviewError) return h("div", { class: "changes-quality quality-error" }, t.qualityError(this.reviewError));
     return null;
   }
 
-  /** One dot per finding, colored by severity; hovering them details each one. */
-  private qualityBadge(path: string): HTMLElement | null {
+  /**
+   * The file's risk score, carrying the findings popover on hover; when the
+   * file has findings but no score (deleted, not analyzed), ▲/✓ takes over so
+   * the popover stays reachable.
+   */
+  private qualityIndicator(path: string): HTMLElement | null {
     const findings = this.findingsByFile.get(path);
-    if (!findings?.length) return null;
-    return qualityDots(path, findings);
+    const risk = this.riskPercent(path);
+    if (risk === null && !findings?.length) return null;
+    let indicator: HTMLElement;
+    if (risk !== null) {
+      const level = this.riskLevel(risk);
+      indicator = h(
+        "span",
+        { class: `risk-score${level ? ` risk-${level}` : ""}`, title: findings?.length ? undefined : t.riskTitle(risk) },
+        String(risk),
+      );
+    } else {
+      const severities = (findings ?? []).filter((finding) => finding.kind === "regression").map((finding) => finding.severity);
+      const worst = severities.includes("high") ? "high" : severities.length > 0 ? "medium" : null;
+      indicator = h("span", { class: `risk-score${worst ? ` risk-${worst}` : " improvement"}` }, worst ? "▲" : "✓");
+    }
+    if (findings?.length) {
+      indicator.append(
+        h("span", { class: "sr-only" }, [t.qualityBadge(findings.length), ...findings.map((finding) => finding.message)].join(". ")),
+      );
+      qualityPopover(indicator, path, findings, risk);
+    }
+    return indicator;
   }
 
   setActive(path: string | null): void {
@@ -310,9 +338,7 @@ export class ChangesPanel {
       const sorted = [...changes].sort(
         (a, b) => (this.riskByPath.get(b.path) ?? -1) - (this.riskByPath.get(a.path) ?? -1),
       );
-      this.list.replaceChildren(
-        h("div", { class: "changes-group" }, ...sorted.map((change) => this.row(change, "", undefined, true))),
-      );
+      this.list.replaceChildren(h("div", { class: "changes-group" }, ...sorted.map((change) => this.row(change))));
       return;
     }
 
@@ -334,9 +360,8 @@ export class ChangesPanel {
     );
   }
 
-  private row(change: FileChange, prefix = "", depth?: number, showRisk = false): HTMLElement {
-    const risk = this.riskPercent(change.path);
-    const riskLevel = risk === null ? null : risk >= 66 ? "high" : risk >= 33 ? "medium" : null;
+  private row(change: FileChange, prefix = "", depth?: number): HTMLElement {
+    const riskLevel = this.riskLevel(this.riskPercent(change.path));
     const row = h(
       "button",
       {
@@ -353,10 +378,8 @@ export class ChangesPanel {
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
       change.uncommitted ? h("span", { class: "uncommitted-dot", title: t.notCommitted }) : null,
-      this.qualityBadge(change.path),
-      showRisk && risk !== null
-        ? h("span", { class: `risk-score${riskLevel ? ` risk-${riskLevel}` : ""}`, title: t.riskTitle(risk) }, String(risk))
-        : lineStats(change),
+      this.qualityIndicator(change.path),
+      lineStats(change),
     );
     row.dataset.path = change.path;
     row.addEventListener("click", () => this.callbacks.onOpen(change.path));

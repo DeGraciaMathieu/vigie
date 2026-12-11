@@ -1102,31 +1102,6 @@ kbd {
   white-space: nowrap;
 }
 
-.quality-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  padding: 2px 0;
-}
-
-.quality-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.quality-dot.severity-high { background: var(--deleted); }
-.quality-dot.severity-medium,
-.quality-dot.severity-low { background: var(--warn); }
-.quality-dot.improvement { background: var(--added); }
-
-.quality-dots-more {
-  font-size: 9px;
-  font-family: var(--mono);
-  color: var(--text-muted);
-}
-
 .quality-popover {
   position: fixed;
   z-index: 40;
@@ -1328,6 +1303,13 @@ kbd {
   background: color-mix(in srgb, var(--added) 45%, transparent);
 }
 
+.quality-popover-risk {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
 .changes-message,
 .changes-empty {
   font-size: 12px;
@@ -1436,6 +1418,7 @@ kbd {
 
 .risk-score.risk-high { color: var(--deleted); }
 .risk-score.risk-medium { color: var(--warn); }
+.risk-score.improvement { color: var(--added); }
 
 .change-name {
   flex: 1;
