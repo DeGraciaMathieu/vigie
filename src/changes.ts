@@ -1,4 +1,4 @@
-import type { ChangeStatus, FileChange, GitChanges } from "./api";
+import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding } from "./api";
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
@@ -88,6 +88,10 @@ export class ChangesPanel {
   private filter: Filter = "all";
   private view: View = "tree";
   private index = new ChangeIndex(null);
+  /** null while the review is running or unavailable. */
+  private review: Review | null = null;
+  private reviewError: string | null = null;
+  private findingsByFile = new Map<string, ReviewFinding[]>();
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -104,6 +108,46 @@ export class ChangesPanel {
     this.index = index;
     this.renderHeader();
     this.renderList();
+  }
+
+  /** Quality findings of the branch (ast-metrics), shown next to the Git changes. */
+  setReview(review: Review | null, error: string | null = null): void {
+    this.review = review;
+    this.reviewError = error;
+    this.findingsByFile = new Map();
+    for (const finding of [...(review?.regressions ?? []), ...(review?.improvements ?? [])]) {
+      this.findingsByFile.set(finding.file, [...(this.findingsByFile.get(finding.file) ?? []), finding]);
+    }
+    this.renderHeader();
+    this.renderList();
+  }
+
+  /** One line under the summary: what the branch did to the code's quality. */
+  private qualityLine(): HTMLElement | null {
+    if (this.reviewError) return h("div", { class: "changes-quality quality-error" }, t.qualityError(this.reviewError));
+    const review = this.review;
+    if (!review) return null;
+    const { high, medium, low, improvements } = review.summary;
+    const regressions = high + medium + low;
+    if (regressions > 0) {
+      return h(
+        "div",
+        { class: `changes-quality ${high > 0 ? "quality-high" : "quality-medium"}` },
+        t.qualitySummary(regressions, high, improvements),
+      );
+    }
+    if (improvements > 0) return h("div", { class: "changes-quality quality-good" }, t.qualityImprovementsOnly(improvements));
+    return h("div", { class: "changes-quality" }, t.qualityNone);
+  }
+
+  /** ▲ on a file the branch degraded, ✓ on one it only improved. */
+  private qualityBadge(path: string): HTMLElement | null {
+    const findings = this.findingsByFile.get(path);
+    if (!findings?.length) return null;
+    const severities = findings.filter((finding) => finding.kind === "regression").map((finding) => finding.severity);
+    const worst = severities.includes("high") ? "high" : severities.includes("medium") ? "medium" : severities.includes("low") ? "low" : null;
+    const title = [t.qualityBadge(findings.length), ...findings.map((finding) => (finding.subject ? `${finding.subject} — ${finding.message}` : finding.message))].join("\n");
+    return h("span", { class: `review-badge ${worst ? `severity-${worst}` : "improvement"}`, title }, worst ? "▲" : "✓");
   }
 
   setActive(path: string | null): void {
@@ -188,6 +232,7 @@ export class ChangesPanel {
         h("span", { class: "stat-deleted" }, `−${deletions}`),
         t.summaryCommits(data.commits),
       ),
+      changes.length > 0 ? this.qualityLine() : null,
       data.message ? h("div", { class: "changes-message" }, data.message) : null,
       changes.length > 0
         ? h(
@@ -273,6 +318,7 @@ export class ChangesPanel {
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
       change.uncommitted ? h("span", { class: "uncommitted-dot", title: t.notCommitted }) : null,
+      this.qualityBadge(change.path),
       lineStats(change),
     );
     row.dataset.path = change.path;

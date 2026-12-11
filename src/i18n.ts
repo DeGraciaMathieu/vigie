@@ -103,6 +103,15 @@ const fr = {
   root: "racine",
   rootOfFolder: "racine du dossier",
   notCommitted: "Pas encore commité",
+  // quality (ast-metrics)
+  qualityNone: "Qualité : rien à signaler.",
+  qualitySummary: (regressions: number, high: number, improvements: number) =>
+    `Qualité : ${s(regressions, "régression")}${high > 0 ? ` dont ${high} critique${high > 1 ? "s" : ""}` : ""}${
+      improvements > 0 ? ` · ${s(improvements, "amélioration")}` : ""
+    }`,
+  qualityImprovementsOnly: (improvements: number) => `Qualité : ${s(improvements, "amélioration")}, aucune régression.`,
+  qualityError: (error: unknown) => `Métriques indisponibles : ${error}`,
+  qualityBadge: (count: number) => `${s(count, "signalement")} qualité sur ce fichier`,
   containsUncommitted: "Contient du travail pas encore commité",
   newDirTitle: "Dossier créé par la branche",
   newDir: "nouveau",
@@ -218,6 +227,14 @@ const en: typeof fr = {
   root: "root",
   rootOfFolder: "folder root",
   notCommitted: "Not committed yet",
+  qualityNone: "Quality: nothing to report.",
+  qualitySummary: (regressions, high, improvements) =>
+    `Quality: ${s(regressions, "regression")}${high > 0 ? `, ${high} critical` : ""}${
+      improvements > 0 ? ` · ${s(improvements, "improvement")}` : ""
+    }`,
+  qualityImprovementsOnly: (improvements) => `Quality: ${s(improvements, "improvement")}, no regressions.`,
+  qualityError: (error) => `Metrics unavailable: ${error}`,
+  qualityBadge: (count) => `${s(count, "quality finding")} on this file`,
   containsUncommitted: "Contains uncommitted work",
   newDirTitle: "Folder created by the branch",
   newDir: "new",

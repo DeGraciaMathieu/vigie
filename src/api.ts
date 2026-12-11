@@ -56,6 +56,43 @@ export interface GitChanges {
   availableBases: string[];
 }
 
+export type ReviewSeverity = "high" | "medium" | "low";
+
+/** A quality regression or improvement reported by ast-metrics. */
+export interface ReviewFinding {
+  kind: "regression" | "improvement";
+  severity: ReviewSeverity;
+  rule: string;
+  /** Path relative to the open folder, like FileChange. */
+  file: string;
+  line: number | null;
+  /** The function concerned, when the finding targets one. */
+  subject: string | null;
+  message: string;
+  suggestion: string | null;
+  before: number | null;
+  after: number | null;
+}
+
+export interface ReviewSummary {
+  filesChanged: number;
+  filesAdded: number;
+  filesDeleted: number;
+  high: number;
+  medium: number;
+  low: number;
+  improvements: number;
+}
+
+/** What `ast-metrics review` found on the branch, compared with the merge-base. */
+export interface Review {
+  methodologyVersion: string;
+  baseRef: string;
+  summary: ReviewSummary;
+  regressions: ReviewFinding[];
+  improvements: ReviewFinding[];
+}
+
 export interface Hunk {
   kind: "added" | "modified" | "deleted";
   /** Lines of the current file, starting at 1. */
@@ -81,5 +118,6 @@ export const api = {
     invoke<SearchResult>("search_text", { query, caseSensitive, paths }),
   gitChanges: (base: string | null) => invoke<GitChanges>("git_changes", { base }),
   fileHunks: (path: string, oldPath: string | null) => invoke<Hunk[]>("file_hunks", { path, oldPath }),
+  codeReview: () => invoke<Review>("code_review"),
   baseFile: (path: string) => invoke<FileContent>("base_file", { path }),
 };
