@@ -1850,3 +1850,259 @@ kbd {
     font-size: 11px;
   }
 }
+
+/* ---------------------------------------------------------------- statistics */
+
+.stats-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 28px 28px;
+}
+
+.stats-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stats-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stats-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.stats-header .icon-button {
+  margin-left: auto;
+}
+
+.stats-summary {
+  margin: -6px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.stats-message {
+  color: var(--text-muted);
+  padding: 24px 0;
+}
+
+.stats-card {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+
+.stats-hint {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+/* The quadrant */
+
+.stats-gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.stats-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.stats-corner {
+  fill: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+
+.stats-corner-arc {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  opacity: 0.7;
+}
+
+.stats-corner-label {
+  fill: var(--warn);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.stats-axis-label {
+  fill: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 11px;
+}
+
+.stats-tick {
+  fill: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.stats-dot {
+  stroke: var(--bg-raised);
+  stroke-width: 2;
+}
+
+.stats-dot.context {
+  fill: var(--text-faint);
+  opacity: 0.55;
+}
+
+.stats-dot.branch {
+  cursor: pointer;
+}
+
+.stats-dot.branch:hover {
+  stroke: var(--text-soft);
+}
+
+.stats-dot.branch.risk-high { fill: var(--deleted); }
+.stats-dot.branch.risk-medium { fill: var(--highlight); }
+.stats-dot.branch.risk-low { fill: var(--accent); }
+
+.stats-dot-label {
+  fill: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* The branch's files, riskiest first */
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.stats-table th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.stats-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.stats-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.stats-row {
+  cursor: pointer;
+}
+
+.stats-row:hover td {
+  background: var(--bg-hover);
+}
+
+.stats-cell-num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+th.stats-cell-num {
+  font-family: var(--sans);
+}
+
+.stats-cell-file {
+  max-width: 0;
+  width: 44%;
+}
+
+.stats-open {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+}
+
+.stats-row:hover .stats-open {
+  color: var(--accent-soft);
+}
+
+/* Maintainability distribution */
+
+.stats-card-title {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.stats-mi-bar {
+  display: flex;
+  height: 26px;
+}
+
+.stats-mi-block {
+  display: flex;
+  align-items: center;
+  padding-left: 7px;
+  margin-right: 2px;
+  border-radius: 5px;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #10131a;
+}
+
+.stats-mi-block:last-child {
+  margin-right: 0;
+}
+
+.stats-mi-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.stats-mi-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.stats-mi-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.stats-mi-file {
+  font-family: var(--mono);
+}

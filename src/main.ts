@@ -1,9 +1,10 @@
 import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, type WorkspaceInfo } from "./api";
+import { api, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
+import { StatsView } from "./stats";
 import { FileTree } from "./tree";
 import { CodeViewer, type Location, type Tab } from "./viewer";
 import { QuickOpen } from "./quickopen";
@@ -33,6 +34,7 @@ const ICONS = {
     '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   diff: '<path d="M12 3v18"/><path d="M5 8h4M7 6v4"/><path d="M15 8h4"/><path d="M5 16h4"/><path d="M15 16h4M17 14v4"/>',
   branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17v-9"/><path d="M18 17V5"/>',
 };
 
 function withIcon<T extends HTMLElement>(element: T, svg: string): T {
@@ -47,6 +49,10 @@ const openFolderButton = withIcon(
   icon(ICONS.folder, 14),
 );
 const quickOpenButton = h("button", { class: "button ghost", title: `${t.goToFile} (${modKey}P)` }, `${t.goToFile}  ${modKey}P`);
+const statsButton = withIcon(
+  h("button", { class: "button ghost", title: t.statsTitle, "aria-pressed": "false" }, t.statsTab),
+  icon(ICONS.chart, 14),
+);
 const readOnlyBadge = withIcon(h("div", { class: "badge" }, t.readOnly), icon(ICONS.lock, 12));
 const settingsButton = withIcon(
   h("button", { class: "icon-button", title: t.settings, "aria-label": t.settings, "aria-haspopup": "menu", "aria-expanded": "false" }),
@@ -137,16 +143,17 @@ const pathBar = h(
   h("div", { class: "pathbar-right" }, changeInfo, diffToggle, changeNav, reloadFileButton),
 );
 const editorHost = h("div", { class: "editor-host", hidden: true });
+const statsHost = h("div", { class: "stats-view", hidden: true });
 const welcome = h("div", { class: "welcome" });
 const statusLeft = h("div", { class: "status-left" });
 const statusRight = h("div", { class: "status-right" });
 const statusBar = h("footer", { class: "statusbar" }, statusLeft, statusRight);
 
-const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, welcome, statusBar);
+const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, statsHost, welcome, statusBar);
 const app = h(
   "div",
   { class: "app" },
-  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, h("div", { class: "spacer" }), readOnlyBadge, settings),
+  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, statsButton, h("div", { class: "spacer" }), readOnlyBadge, settings),
   h("div", { class: "body" }, sidebar, resizer, main),
 );
 document.querySelector("#app")!.append(app);
@@ -178,6 +185,9 @@ function getFiles(refresh = false): Promise<string[]> {
 
 let currentTab: Tab | null = null;
 let changes = new ChangeIndex(null);
+/** Raw scores for the Statistics view; RiskIndex serves the lists and the tree. */
+let riskScores: RiskScore[] = [];
+let statsOpen = false;
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -195,6 +205,10 @@ const search = new SearchPanel(
   (path, location) => openFile(path, location),
   () => (changes.data?.isRepo ? changes.existingPaths() : null),
 );
+const statsView = new StatsView(statsHost, {
+  onOpen: (path) => void openFile(path),
+  onClose: () => closeStats(),
+});
 const changesPanel = new ChangesPanel(changesContainer, {
   onOpen: (path) => openFile(path),
   onBaseChange: (base) => {
@@ -286,17 +300,22 @@ async function loadReview(): Promise<void> {
 
 let riskToken = 0;
 
-/** Risk of every file (churn × complexity): hotspots in the changes and the tree. */
+/** Risk of every file (churn × complexity): hotspots in the changes, the tree and the statistics. */
 async function loadRisk(): Promise<void> {
   const token = ++riskToken;
+  riskScores = [];
   changesPanel.setRisk(new RiskIndex());
   tree.setRisk(new RiskIndex());
+  if (statsOpen) renderStats();
   if (!workspace) return;
   try {
-    const risk = new RiskIndex(await api.riskScores());
+    const scores = await api.riskScores();
     if (token === riskToken) {
+      riskScores = scores;
+      const risk = new RiskIndex(scores);
       changesPanel.setRisk(risk);
       tree.setRisk(risk);
+      if (statsOpen) renderStats();
     }
   } catch {
     // Risk is a bonus: without it the list simply stays in folder order.
@@ -351,6 +370,30 @@ async function openSymbol(word: string): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- statistics
+
+function renderStats(): void {
+  statsView.render(changes, riskScores);
+}
+
+/** The Statistics view takes the whole main area, like the welcome screen. */
+function openStats(): void {
+  statsOpen = true;
+  statsButton.setAttribute("aria-pressed", "true");
+  renderStats();
+  statsHost.hidden = false;
+  editorHost.hidden = true;
+  pathBar.hidden = true;
+  welcome.hidden = true;
+}
+
+function closeStats(): void {
+  statsOpen = false;
+  statsButton.setAttribute("aria-pressed", "false");
+  statsHost.hidden = true;
+  renderActive(currentTab);
+}
+
 type Panel = "changes" | "files" | "search";
 
 function showPanel(panel: Panel): void {
@@ -369,6 +412,13 @@ function showPanel(panel: Panel): void {
 // ---------------------------------------------------------------- rendering
 
 function renderActive(tab: Tab | null): void {
+  // Opening a file leaves the statistics; without one they keep the main area.
+  if (statsOpen && tab) {
+    statsOpen = false;
+    statsButton.setAttribute("aria-pressed", "false");
+    statsHost.hidden = true;
+  }
+  if (statsOpen) return;
   const hasTab = tab !== null;
   editorHost.hidden = !hasTab;
   pathBar.hidden = !hasTab;
@@ -606,6 +656,11 @@ function setShowOriginal(value: boolean): void {
 
 openFolderButton.addEventListener("click", () => void chooseFolder());
 quickOpenButton.addEventListener("click", () => void (workspace && quickOpen.open()));
+statsButton.addEventListener("click", () => {
+  if (!workspace) return;
+  if (statsOpen) closeStats();
+  else openStats();
+});
 filesTabButton.addEventListener("click", () => showPanel("files"));
 changesTabButton.addEventListener("click", () => showPanel("changes"));
 onlyChangedButton.addEventListener("click", () => {

@@ -98,6 +98,17 @@ pub struct RiskScore {
     /// Files depending on this one, and the project's max.
     afferent: f64,
     max_afferent: f64,
+    /// Files this one depends on.
+    efferent: f64,
+    /// Lines of the file, and the logical ones among them.
+    loc: f64,
+    lloc: f64,
+    /// Maintainability index (ast-metrics' 0–100 scale), when reported.
+    maintainability: Option<f64>,
+    /// Halstead measures, when the report carries them.
+    halstead_volume: Option<f64>,
+    halstead_difficulty: Option<f64>,
+    halstead_effort: Option<f64>,
 }
 
 /// The slice of the `analyze --report-json` report we read.
@@ -116,26 +127,61 @@ struct AnalyzedFile {
     complexity: Option<AnalyzedComplexity>,
     #[serde(default)]
     coupling: Option<AnalyzedCoupling>,
+    #[serde(default)]
+    volume: Option<AnalyzedVolume>,
+    #[serde(default)]
+    maintainability: Option<AnalyzedMaintainability>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct AnalyzedComplexity {
     #[serde(default)]
     cyclomatic: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct AnalyzedCoupling {
     #[serde(default)]
     afferent: Option<f64>,
+    #[serde(default)]
+    efferent: Option<f64>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct AnalyzedVolume {
+    #[serde(default)]
+    loc: Option<f64>,
+    #[serde(default)]
+    lloc: Option<f64>,
+    #[serde(default)]
+    halstead_volume: Option<f64>,
+    #[serde(default)]
+    halstead_difficulty: Option<f64>,
+    #[serde(default)]
+    halstead_effort: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AnalyzedMaintainability {
+    #[serde(default)]
+    maintainability_index: Option<f64>,
 }
 
 /// What the composite score needs to know about one analyzed file.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 struct FileFacts {
     file: String,
     cyclomatic: f64,
     afferent: f64,
+    efferent: f64,
+    loc: f64,
+    lloc: f64,
+    maintainability: Option<f64>,
+    halstead_volume: Option<f64>,
+    halstead_difficulty: Option<f64>,
+    halstead_effort: Option<f64>,
 }
 
 fn file_facts(report: AnalyzeReport, root: &Path) -> Vec<FileFacts> {
@@ -143,13 +189,26 @@ fn file_facts(report: AnalyzeReport, root: &Path) -> Vec<FileFacts> {
         .concerned_files
         .into_iter()
         .map(|file| {
-            let cyclomatic = file.complexity.and_then(|complexity| complexity.cyclomatic).unwrap_or(0.0);
-            let afferent = file.coupling.and_then(|coupling| coupling.afferent).unwrap_or(0.0);
+            let complexity = file.complexity.unwrap_or_default();
+            let coupling = file.coupling.unwrap_or_default();
+            let volume = file.volume.unwrap_or_default();
+            let maintainability = file.maintainability.and_then(|value| value.maintainability_index);
             let file = Path::new(&file.path)
                 .strip_prefix(root)
                 .map(|path| path.to_string_lossy().replace('\\', "/"))
                 .unwrap_or_else(|_| file.path.replace('\\', "/"));
-            FileFacts { file, cyclomatic, afferent }
+            FileFacts {
+                file,
+                cyclomatic: complexity.cyclomatic.unwrap_or(0.0),
+                afferent: coupling.afferent.unwrap_or(0.0),
+                efferent: coupling.efferent.unwrap_or(0.0),
+                loc: volume.loc.unwrap_or(0.0),
+                lloc: volume.lloc.unwrap_or(0.0),
+                maintainability,
+                halstead_volume: volume.halstead_volume,
+                halstead_difficulty: volume.halstead_difficulty,
+                halstead_effort: volume.halstead_effort,
+            }
         })
         .collect()
 }
@@ -222,6 +281,13 @@ fn composite_scores(
                 max_cyclomatic,
                 afferent: facts.afferent,
                 max_afferent,
+                efferent: facts.efferent,
+                loc: facts.loc,
+                lloc: facts.lloc,
+                maintainability: facts.maintainability,
+                halstead_volume: facts.halstead_volume,
+                halstead_difficulty: facts.halstead_difficulty,
+                halstead_effort: facts.halstead_effort,
             }
         })
         .collect()
@@ -394,7 +460,9 @@ mod tests {
         // Output of `ast-metrics analyze --report-json` (v0.44.0), abbreviated.
         let json = r#"{
             "concernedFiles": [
-                {"path": "/work/repo/src/changes.ts", "complexity": {"cyclomatic": 30}, "coupling": {"afferent": 3, "efferent": 14}},
+                {"path": "/work/repo/src/changes.ts", "complexity": {"cyclomatic": 30}, "coupling": {"afferent": 3, "efferent": 14},
+                 "volume": {"loc": 409, "lloc": 130, "halsteadVolume": 150.4, "halsteadDifficulty": 4.3, "halsteadEffort": 1467.0},
+                 "maintainability": {"maintainabilityIndex": 41.2}},
                 {"path": "/work/repo/vite.config.ts", "risk": {}},
                 {"path": "/work/repo/README.md"}
             ],
@@ -405,9 +473,20 @@ mod tests {
         assert_eq!(
             facts,
             vec![
-                FileFacts { file: "src/changes.ts".into(), cyclomatic: 30.0, afferent: 3.0 },
-                FileFacts { file: "vite.config.ts".into(), cyclomatic: 0.0, afferent: 0.0 },
-                FileFacts { file: "README.md".into(), cyclomatic: 0.0, afferent: 0.0 },
+                FileFacts {
+                    file: "src/changes.ts".into(),
+                    cyclomatic: 30.0,
+                    afferent: 3.0,
+                    efferent: 14.0,
+                    loc: 409.0,
+                    lloc: 130.0,
+                    maintainability: Some(41.2),
+                    halstead_volume: Some(150.4),
+                    halstead_difficulty: Some(4.3),
+                    halstead_effort: Some(1467.0),
+                },
+                FileFacts { file: "vite.config.ts".into(), ..Default::default() },
+                FileFacts { file: "README.md".into(), ..Default::default() },
             ]
         );
     }
@@ -416,10 +495,10 @@ mod tests {
     #[test]
     fn computes_the_composite_score() {
         let files = vec![
-            FileFacts { file: "src/main.ts".into(), cyclomatic: 186.0, afferent: 0.0 },
-            FileFacts { file: "src/qualitypopover.ts".into(), cyclomatic: 51.0, afferent: 1.0 },
-            FileFacts { file: "src/viewer.ts".into(), cyclomatic: 102.0, afferent: 2.0 },
-            FileFacts { file: "src/i18n.ts".into(), cyclomatic: 77.0, afferent: 10.0 },
+            FileFacts { file: "src/main.ts".into(), cyclomatic: 186.0, afferent: 0.0, ..Default::default() },
+            FileFacts { file: "src/qualitypopover.ts".into(), cyclomatic: 51.0, afferent: 1.0, ..Default::default() },
+            FileFacts { file: "src/viewer.ts".into(), cyclomatic: 102.0, afferent: 2.0, ..Default::default() },
+            FileFacts { file: "src/i18n.ts".into(), cyclomatic: 77.0, afferent: 10.0, ..Default::default() },
         ];
         let commits = HashMap::from([
             ("src/main.ts".to_string(), 11),
@@ -453,8 +532,8 @@ mod tests {
     #[test]
     fn scores_without_git_history() {
         let files = vec![
-            FileFacts { file: "a.php".into(), cyclomatic: 40.0, afferent: 0.0 },
-            FileFacts { file: "b.php".into(), cyclomatic: 10.0, afferent: 0.0 },
+            FileFacts { file: "a.php".into(), cyclomatic: 40.0, loc: 80.0, lloc: 30.0, maintainability: Some(52.0), ..Default::default() },
+            FileFacts { file: "b.php".into(), cyclomatic: 10.0, ..Default::default() },
         ];
         let scores = composite_scores(files, &HashMap::new(), &HashSet::new());
         assert_eq!(
@@ -471,6 +550,13 @@ mod tests {
                 max_cyclomatic: 40.0,
                 afferent: 0.0,
                 max_afferent: 0.0,
+                efferent: 0.0,
+                loc: 80.0,
+                lloc: 30.0,
+                maintainability: Some(52.0),
+                halstead_volume: None,
+                halstead_difficulty: None,
+                halstead_effort: None,
             }
         );
         assert_eq!((scores[1].score, scores[1].hotspot, scores[1].weight), (25.0, 0.25, 1.0));
