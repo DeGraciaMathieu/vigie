@@ -23,6 +23,20 @@ export function saveLanguage(value: Language): void {
 
 const s = (count: number, word: string, plural = `${word}s`) => `${count} ${count > 1 ? plural : word}`;
 
+/** Whole numbers stay whole; the rest keeps one decimal. */
+const n = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+
+/** The values behind a file's risk score, as the backend sends them. */
+interface RiskParts {
+  onBranch: boolean;
+  commits: number;
+  maxCommits: number;
+  cyclomatic: number;
+  maxCyclomatic: number;
+  afferent: number;
+  maxAfferent: number;
+}
+
 const fr = {
   // top bar and settings
   openFolder: "Ouvrir un dossier",
@@ -117,6 +131,25 @@ const fr = {
   sortRiskTitle: "Trier par risque (activité × complexité, pondéré par le couplage)",
   riskTitle: (percent: number) =>
     `Risque ${percent}/100 — activité (commits, branche) × complexité, pondéré par le couplage entrant`,
+  riskHotspot: "hotspot",
+  riskWeight: "poids du couplage",
+  riskOutOf: "risque / 100",
+  riskHotspotName: "Hotspot",
+  riskWeightName: "Poids du couplage",
+  riskHotspotNote: (risk: RiskParts) => {
+    const activity = risk.onBranch
+      ? "pleinement actif (sur la branche)"
+      : risk.maxCommits > 0
+        ? `${s(risk.commits, "commit")} sur ${risk.maxCommits} dans l'année`
+        : "pas d'historique Git";
+    return `distance au coin le plus actif et le plus complexe du projet : ${activity}, cyclomatique ${n(risk.cyclomatic)} sur ${n(risk.maxCyclomatic)}.`;
+  },
+  riskWeightNote: (risk: RiskParts) =>
+    risk.maxAfferent > 0
+      ? `${s(risk.afferent, "fichier")} sur ${n(risk.maxAfferent)} ${risk.afferent > 1 ? "dépendent" : "dépend"} de celui-ci ; un fichier que rien n'importe garde la moitié de sa note.`
+      : "aucun couplage mesuré dans le projet, rien n'est pondéré.",
+  qualityNewComplexGroup: (count: number, threshold: string | null) =>
+    `${s(count, "nouvelle fonction dépasse", "nouvelles fonctions dépassent")} le seuil de complexité cyclomatique${threshold ? ` (${threshold})` : ""}`,
   containsUncommitted: "Contient du travail pas encore commité",
   newDirTitle: "Dossier créé par la branche",
   newDir: "nouveau",
@@ -244,6 +277,25 @@ const en: typeof fr = {
   sortRisk: "Risk",
   sortRiskTitle: "Sort by risk (activity × complexity, weighted by coupling)",
   riskTitle: (percent) => `Risk ${percent}/100 — activity (commits, branch) × complexity, weighted by incoming coupling`,
+  riskHotspot: "hotspot",
+  riskWeight: "coupling weight",
+  riskOutOf: "risk / 100",
+  riskHotspotName: "Hotspot",
+  riskWeightName: "Coupling weight",
+  riskHotspotNote: (risk) => {
+    const activity = risk.onBranch
+      ? "fully active (on the branch)"
+      : risk.maxCommits > 0
+        ? `${s(risk.commits, "commit")} of ${risk.maxCommits} over the last year`
+        : "no Git history";
+    return `distance to the busiest, most complex corner of the project: ${activity}, cyclomatic ${n(risk.cyclomatic)} of ${n(risk.maxCyclomatic)}.`;
+  },
+  riskWeightNote: (risk) =>
+    risk.maxAfferent > 0
+      ? `${s(risk.afferent, "file")} of ${n(risk.maxAfferent)} ${risk.afferent > 1 ? "depend" : "depends"} on this one; a file nothing imports keeps half its score.`
+      : "no measured coupling in this project, so nothing is discounted.",
+  qualityNewComplexGroup: (count, threshold) =>
+    `${s(count, "new function", "new functions")} passed the cyclomatic complexity threshold${threshold ? ` (${threshold})` : ""}`,
   containsUncommitted: "Contains uncommitted work",
   newDirTitle: "Folder created by the branch",
   newDir: "new",

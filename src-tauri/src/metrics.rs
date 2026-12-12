@@ -74,7 +74,8 @@ pub struct Review {
 const COUPLING_FLOOR: f64 = 0.5;
 
 /// Composite risk of one file: hotspot (activity × complexity, ast-metrics'
-/// corner-distance geometry) weighted by incoming coupling, on 0–100.
+/// corner-distance geometry) weighted by incoming coupling, on 0–100 — plus
+/// every value behind it, so the front end can show where the score comes from.
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RiskScore {
@@ -82,6 +83,21 @@ pub struct RiskScore {
     file: String,
     /// 0–100, absolute: 100 = as complex and as active as the project gets.
     score: f64,
+    /// 0–1: how close the file sits to the busiest, most complex corner.
+    hotspot: f64,
+    /// COUPLING_FLOOR–1: the incoming-coupling weight applied to the hotspot.
+    weight: f64,
+    /// The branch touches this file, so it counts as fully active.
+    on_branch: bool,
+    /// Commits touching the file over the last year, and the project's max.
+    commits: u32,
+    max_commits: u32,
+    /// Cyclomatic complexity, and the project's max.
+    cyclomatic: f64,
+    max_cyclomatic: f64,
+    /// Files depending on this one, and the project's max.
+    afferent: f64,
+    max_afferent: f64,
 }
 
 /// The slice of the `analyze --report-json` report we read.
@@ -178,12 +194,14 @@ fn composite_scores(
     files
         .into_iter()
         .map(|facts| {
+            let file_commits = commits.get(&facts.file).copied().unwrap_or(0);
+            let on_branch = changed.contains(&facts.file);
             // Like ast-metrics, an axis the project knows nothing about (no
             // commits anywhere, no complexity anywhere) contributes nothing.
-            let horizontal = if changed.contains(&facts.file) || max_commits == 0 {
+            let horizontal = if on_branch || max_commits == 0 {
                 0.0
             } else {
-                1.0 - f64::from(commits.get(&facts.file).copied().unwrap_or(0)) / f64::from(max_commits)
+                1.0 - f64::from(file_commits) / f64::from(max_commits)
             };
             let vertical = if max_cyclomatic > 0.0 { 1.0 - facts.cyclomatic / max_cyclomatic } else { 0.0 };
             let hotspot = (1.0 - (horizontal * horizontal + vertical * vertical).sqrt()).clamp(0.0, 1.0);
@@ -192,7 +210,19 @@ fn composite_scores(
             } else {
                 1.0
             };
-            RiskScore { file: facts.file, score: (hotspot * weight * 100.0).round() }
+            RiskScore {
+                file: facts.file,
+                score: (hotspot * weight * 100.0).round(),
+                hotspot: (hotspot * 100.0).round() / 100.0,
+                weight: (weight * 100.0).round() / 100.0,
+                on_branch,
+                commits: file_commits,
+                max_commits,
+                cyclomatic: facts.cyclomatic,
+                max_cyclomatic,
+                afferent: facts.afferent,
+                max_afferent,
+            }
         })
         .collect()
 }
@@ -399,16 +429,24 @@ mod tests {
         ]);
         let changed =
             HashSet::from(["src/main.ts".to_string(), "src/qualitypopover.ts".to_string(), "src/i18n.ts".to_string()]);
-        let scores: HashMap<String, f64> =
-            composite_scores(files, &commits, &changed).into_iter().map(|score| (score.file, score.score)).collect();
+        let scores = composite_scores(files, &commits, &changed);
+        let get = |name: &str| scores.iter().find(|score| score.file == name).unwrap();
         // Max complexity, on the branch, but nothing depends on it: the floor halves it.
-        assert_eq!(scores["src/main.ts"], 50.0);
+        assert_eq!(get("src/main.ts").score, 50.0);
         // New on the branch: active by definition, complexity 51/186, one dependent.
-        assert_eq!(scores["src/qualitypopover.ts"], 15.0);
+        assert_eq!(get("src/qualitypopover.ts").score, 15.0);
         // Not on the branch: plain hotspot (5 commits of 11), weighted by 2 dependents of 10.
-        assert_eq!(scores["src/viewer.ts"], 18.0);
+        assert_eq!(get("src/viewer.ts").score, 18.0);
         // The project's pivot: 10 files depend on it, the weight stays at 1.
-        assert_eq!(scores["src/i18n.ts"], 41.0);
+        assert_eq!(get("src/i18n.ts").score, 41.0);
+        // The breakdown behind the score, as the popover will show it.
+        let viewer = get("src/viewer.ts");
+        assert!(!viewer.on_branch);
+        assert_eq!((viewer.commits, viewer.max_commits), (5, 11));
+        assert_eq!((viewer.cyclomatic, viewer.max_cyclomatic), (102.0, 186.0));
+        assert_eq!((viewer.afferent, viewer.max_afferent), (2.0, 10.0));
+        assert_eq!((viewer.hotspot, viewer.weight), (0.29, 0.6));
+        assert!(get("src/main.ts").on_branch);
     }
 
     /// Outside Git (or an empty history), only complexity speaks, like ast-metrics.
@@ -419,8 +457,23 @@ mod tests {
             FileFacts { file: "b.php".into(), cyclomatic: 10.0, afferent: 0.0 },
         ];
         let scores = composite_scores(files, &HashMap::new(), &HashSet::new());
-        assert_eq!(scores[0], RiskScore { file: "a.php".into(), score: 100.0 });
-        assert_eq!(scores[1], RiskScore { file: "b.php".into(), score: 25.0 });
+        assert_eq!(
+            scores[0],
+            RiskScore {
+                file: "a.php".into(),
+                score: 100.0,
+                hotspot: 1.0,
+                weight: 1.0,
+                on_branch: false,
+                commits: 0,
+                max_commits: 0,
+                cyclomatic: 40.0,
+                max_cyclomatic: 40.0,
+                afferent: 0.0,
+                max_afferent: 0.0,
+            }
+        );
+        assert_eq!((scores[1].score, scores[1].hotspot, scores[1].weight), (25.0, 0.25, 1.0));
     }
 
     #[test]
