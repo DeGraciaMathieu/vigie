@@ -82,7 +82,7 @@ pub struct Hunk {
     removed: u32,
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = Command::new("git")
         .args(["-c", "core.quotepath=off", "--no-pager"])
         .args(args)
@@ -145,7 +145,7 @@ fn available_bases(root: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn split_nul(bytes: &[u8]) -> Vec<String> {
+pub(crate) fn split_nul(bytes: &[u8]) -> Vec<String> {
     bytes
         .split(|byte| *byte == 0)
         .filter(|part| !part.is_empty())

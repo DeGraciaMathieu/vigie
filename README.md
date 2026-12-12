@@ -10,25 +10,44 @@ what changed, and whether it's right.
 Vigie is a desktop app for that moment. It opens a project, shows what the branch
 changed, and lets you read it comfortably. It never edits a file.
 
-![Vigie showing the files a branch changed, with the diff of the open file marked in the margin](docs/screenshots/changes.png)
+![Vigie showing the files a branch changed, the riskiest wearing its score, with the diff of the open file marked in the margin](docs/screenshots/changes.png)
 
 ## What it does
 
 **Start from the changes.** Vigie opens on what the branch changed since it left
 `main`: committed work, uncommitted edits and new files. Each file shows its lines
-added and removed, and an orange dot marks work that isn't committed yet.
+added and removed, and when the branch mixes committed and uncommitted work, a dot
+on the status badge marks what isn't committed yet.
 
 **See where the changes are.** The Tree view shows only the folders that lead to a
 change, with how many of their files moved (`2/23`). A folder created by the branch
 is marked as new.
 
-**Spot what got worse.** Every branch is reviewed by
-[ast-metrics](https://github.com/ast-metrics/ast-metrics), bundled with the app:
-a quality line sums up the regressions and improvements, and a ▲ marks each
-file the branch made more complex or harder to maintain, with the details on
-hover.
+**Know where the risk lives.** Vigie scores every file of the project out of 100:
+how complex it is, times how alive it is — its commits over the last year, and
+whatever the branch touches counts as fully active — weighted by how many other
+files depend on it. Files that deserve attention wear their score in the changes
+and in the file tree, and the List view sorts by risk, so you review the dangerous
+work first.
 
-![The quality details of a file: its maintainability index dropped and three new functions passed the complexity threshold](docs/screenshots/quality.png)
+```
+risk = (1 − √((1 − activity)² + (1 − complexity)²)) × (0.5 + 0.5 × coupling) × 100
+```
+
+Each term is the file's value relative to the project's maximum: *activity* its
+commits over the last year (a file the branch touches scores 1), *complexity* its
+cyclomatic complexity, *coupling* how many files depend on it. The first factor
+is [ast-metrics](https://github.com/ast-metrics/ast-metrics)' hotspot geometry:
+the closer a file gets to the most active **and** most complex corner of the
+project, the closer it gets to 100. A file nothing depends on keeps half its score.
+
+**Spot what got worse.** Every branch is also reviewed by
+[ast-metrics](https://github.com/ast-metrics/ast-metrics), bundled with the app:
+a file the branch made more complex or harder to maintain carries its findings —
+the numbers before and after, the threshold they crossed, a suggestion — in a
+popover on its score.
+
+![The quality findings of a file, opened from its risk score: its maintainability index dropped, three new functions passed the complexity threshold, and the popover ends with the file's risk](docs/screenshots/quality.png)
 
 **Read the diff in place.** Changed lines are marked in the margin. Turn on
 *Old code* to see the removed lines right above the ones that replaced them.

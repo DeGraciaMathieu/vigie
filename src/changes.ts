@@ -1,8 +1,8 @@
-import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding } from "./api";
+import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "./api";
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
-import { hideQualityPopover, qualityDots } from "./qualitypopover";
+import { hideQualityPopover, qualityPopover } from "./qualitypopover";
 
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
   added: "A",
@@ -18,11 +18,18 @@ export const STATUS_LABEL: Record<ChangeStatus, string> = {
   renamed: t.statusRenamed,
 };
 
-/** A / M / D / R badge, shared by the list, the tree and ⌘P. */
-export function statusBadge(change: FileChange): HTMLElement {
+/**
+ * A / M / D / R badge, shared by the list, the tree and ⌘P.
+ * `uncommittedDot` hangs a dot on its corner: only when the list mixes
+ * committed and uncommitted work, since a mark on every row marks nothing.
+ */
+export function statusBadge(change: FileChange, uncommittedDot = false): HTMLElement {
   return h(
     "span",
-    { class: `status-badge status-${change.status}`, title: STATUS_LABEL[change.status] },
+    {
+      class: `status-badge status-${change.status}${uncommittedDot ? " has-uncommitted" : ""}`,
+      title: uncommittedDot ? `${STATUS_LABEL[change.status]} · ${t.notCommitted}` : STATUS_LABEL[change.status],
+    },
     STATUS_LETTER[change.status],
   );
 }
@@ -70,8 +77,32 @@ export class ChangeIndex {
   }
 }
 
+/** Composite risk of every file, as the backend computed it (0–100 absolute). */
+export class RiskIndex {
+  private readonly byPath: Map<string, number>;
+
+  constructor(scores: RiskScore[] = []) {
+    this.byPath = new Map(scores.map((entry) => [entry.file, entry.score]));
+  }
+
+  get empty(): boolean {
+    return this.byPath.size === 0;
+  }
+
+  /** The file's 0–100 score, or null when the file wasn't analyzed. */
+  percent(path: string): number | null {
+    const score = this.byPath.get(path);
+    return score === undefined ? null : Math.round(Math.min(100, Math.max(0, score)));
+  }
+
+  level(percent: number | null): "high" | "medium" | null {
+    return percent === null ? null : percent >= 66 ? "high" : percent >= 33 ? "medium" : null;
+  }
+}
+
 type Filter = "all" | "uncommitted";
 type View = "list" | "tree";
+type Sort = "folder" | "risk";
 
 interface Callbacks {
   onOpen: (path: string) => void;
@@ -88,9 +119,13 @@ export class ChangesPanel {
   private readonly tree: ChangeTree;
   private filter: Filter = "all";
   private view: View = "tree";
+  private sort: Sort = "folder";
   private index = new ChangeIndex(null);
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
+  private risk = new RiskIndex();
+  /** True when the shown changes mix committed and uncommitted work. */
+  private showUncommittedDot = false;
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -120,17 +155,48 @@ export class ChangesPanel {
     this.renderList();
   }
 
+  /** Risk of every file of the project (churn × complexity), to spot hotspots. */
+  setRisk(risk: RiskIndex): void {
+    this.risk = risk;
+    this.renderHeader();
+    this.renderList();
+  }
+
   /** Only when ast-metrics failed: the findings themselves live on the file rows. */
   private qualityLine(): HTMLElement | null {
     if (this.reviewError) return h("div", { class: "changes-quality quality-error" }, t.qualityError(this.reviewError));
     return null;
   }
 
-  /** One dot per finding, colored by severity; hovering them details each one. */
-  private qualityBadge(path: string): HTMLElement | null {
+  /**
+   * The file's risk score when it deserves attention (≥ 33): a weak score on
+   * every row would say nothing. A file with findings but a weak or missing
+   * score shows ▲/✓ instead, so the popover stays reachable.
+   */
+  private qualityIndicator(path: string): HTMLElement | null {
     const findings = this.findingsByFile.get(path);
-    if (!findings?.length) return null;
-    return qualityDots(path, findings);
+    const risk = this.risk.percent(path);
+    const level = this.risk.level(risk);
+    if (!level && !findings?.length) return null;
+    let indicator: HTMLElement;
+    if (level) {
+      indicator = h(
+        "span",
+        { class: `risk-score risk-pill risk-${level}`, title: findings?.length ? undefined : t.riskTitle(risk as number) },
+        String(risk),
+      );
+    } else {
+      const severities = (findings ?? []).filter((finding) => finding.kind === "regression").map((finding) => finding.severity);
+      const worst = severities.includes("high") ? "high" : severities.length > 0 ? "medium" : null;
+      indicator = h("span", { class: `risk-score${worst ? ` risk-${worst}` : " improvement"}` }, worst ? "▲" : "✓");
+    }
+    if (findings?.length) {
+      indicator.append(
+        h("span", { class: "sr-only" }, [t.qualityBadge(findings.length), ...findings.map((finding) => finding.message)].join(". ")),
+      );
+      qualityPopover(indicator, path, findings, risk);
+    }
+    return indicator;
   }
 
   setActive(path: string | null): void {
@@ -185,6 +251,24 @@ export class ChangesPanel {
       return button;
     };
 
+    const sortButton = () => {
+      const button = h(
+        "button",
+        {
+          class: `filter-chip${this.sort === "risk" ? " active" : ""}`,
+          "aria-pressed": String(this.sort === "risk"),
+          title: t.sortRiskTitle,
+        },
+        t.sortRisk,
+      );
+      button.addEventListener("click", () => {
+        this.sort = this.sort === "risk" ? "folder" : "risk";
+        this.renderHeader();
+        this.renderList();
+      });
+      return button;
+    };
+
     const viewButton = (value: View, label: string) => {
       const button = h("button", { "aria-pressed": String(this.view === value) }, label);
       button.addEventListener("click", () => {
@@ -226,6 +310,7 @@ export class ChangesPanel {
               { class: "changes-filters", role: "group", "aria-label": t.filterChanges },
               filterButton("all", t.filterAll, changes.length),
               filterButton("uncommitted", t.filterUncommitted, uncommitted),
+              this.view === "list" && !this.risk.empty ? sortButton() : null,
             ),
             h(
               "div",
@@ -247,6 +332,8 @@ export class ChangesPanel {
       return;
     }
     const changes = data.changes.filter((change) => this.filter === "all" || change.uncommitted);
+    this.showUncommittedDot =
+      changes.some((change) => change.uncommitted) && changes.some((change) => !change.uncommitted);
     if (changes.length === 0) {
       this.list.replaceChildren(
         h(
@@ -261,9 +348,17 @@ export class ChangesPanel {
     if (this.view === "tree") {
       void this.callbacks.getFiles().then((files) => {
         if (token !== this.renderToken) return;
-        this.tree.render(files, data.changes, this.filter === "uncommitted");
+        this.tree.render(files, data.changes, this.filter === "uncommitted", this.showUncommittedDot);
         this.setActive(this.activePath);
       });
+      return;
+    }
+
+    if (this.sort === "risk" && !this.risk.empty) {
+      const sorted = [...changes].sort(
+        (a, b) => (this.risk.percent(b.path) ?? -1) - (this.risk.percent(a.path) ?? -1),
+      );
+      this.list.replaceChildren(h("div", { class: "changes-group" }, ...sorted.map((change) => this.row(change))));
       return;
     }
 
@@ -293,7 +388,7 @@ export class ChangesPanel {
         style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },
-      statusBadge(change),
+      statusBadge(change, this.showUncommittedDot && change.uncommitted),
       h(
         "span",
         { class: "change-name" },
@@ -301,8 +396,7 @@ export class ChangesPanel {
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
-      change.uncommitted ? h("span", { class: "uncommitted-dot", title: t.notCommitted }) : null,
-      this.qualityBadge(change.path),
+      this.qualityIndicator(change.path),
       lineStats(change),
     );
     row.dataset.path = change.path;

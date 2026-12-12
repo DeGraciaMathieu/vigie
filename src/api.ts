@@ -93,6 +93,14 @@ export interface Review {
   improvements: ReviewFinding[];
 }
 
+/** Composite risk of a file: hotspot (activity × complexity) weighted by incoming coupling. */
+export interface RiskScore {
+  /** Path relative to the open folder, like FileChange. */
+  file: string;
+  /** 0–100, absolute: 100 = as complex and as active as the project gets. */
+  score: number;
+}
+
 export interface Hunk {
   kind: "added" | "modified" | "deleted";
   /** Lines of the current file, starting at 1. */
@@ -119,5 +127,6 @@ export const api = {
   gitChanges: (base: string | null) => invoke<GitChanges>("git_changes", { base }),
   fileHunks: (path: string, oldPath: string | null) => invoke<Hunk[]>("file_hunks", { path, oldPath }),
   codeReview: () => invoke<Review>("code_review"),
+  riskScores: () => invoke<RiskScore[]>("risk_scores"),
   baseFile: (path: string) => invoke<FileContent>("base_file", { path }),
 };

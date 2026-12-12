@@ -2,7 +2,7 @@ import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, type WorkspaceInfo } from "./api";
-import { ChangeIndex, ChangesPanel, STATUS_LABEL, lineStats, statusBadge } from "./changes";
+import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
 import { FileTree } from "./tree";
 import { CodeViewer, type Location, type Tab } from "./viewer";
@@ -264,6 +264,7 @@ async function loadChanges(base?: string): Promise<void> {
   renderBranch();
   renderStatus(currentTab);
   void loadReview();
+  void loadRisk();
 }
 
 /** Discards a review that finishes after a newer one started (or another folder opened). */
@@ -280,6 +281,25 @@ async function loadReview(): Promise<void> {
     if (token === reviewToken) changesPanel.setReview(review);
   } catch (error) {
     if (token === reviewToken) changesPanel.setReview(null, String(error));
+  }
+}
+
+let riskToken = 0;
+
+/** Risk of every file (churn × complexity): hotspots in the changes and the tree. */
+async function loadRisk(): Promise<void> {
+  const token = ++riskToken;
+  changesPanel.setRisk(new RiskIndex());
+  tree.setRisk(new RiskIndex());
+  if (!workspace) return;
+  try {
+    const risk = new RiskIndex(await api.riskScores());
+    if (token === riskToken) {
+      changesPanel.setRisk(risk);
+      tree.setRisk(risk);
+    }
+  } catch {
+    // Risk is a bonus: without it the list simply stays in folder order.
   }
 }
 

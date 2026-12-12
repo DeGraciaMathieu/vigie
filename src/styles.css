@@ -955,6 +955,7 @@ kbd {
 .status-renamed { --status: var(--renamed); }
 
 .status-badge {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 16px;
@@ -986,6 +987,18 @@ kbd {
 
 .stat-added { color: var(--added); }
 .stat-deleted { color: var(--deleted); }
+
+/* Uncommitted work, hung on the badge's corner (shown only when the list mixes both states). */
+.status-badge.has-uncommitted::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--highlight);
+}
 
 .uncommitted-dot {
   width: 7px;
@@ -1102,35 +1115,10 @@ kbd {
   white-space: nowrap;
 }
 
-.quality-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  padding: 2px 0;
-}
-
-.quality-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.quality-dot.severity-high { background: var(--deleted); }
-.quality-dot.severity-medium,
-.quality-dot.severity-low { background: var(--warn); }
-.quality-dot.improvement { background: var(--added); }
-
-.quality-dots-more {
-  font-size: 9px;
-  font-family: var(--mono);
-  color: var(--text-muted);
-}
-
 .quality-popover {
   position: fixed;
   z-index: 40;
-  width: 320px;
+  width: min(440px, calc(100vw - 16px));
   background: var(--bg-float);
   border: 1px solid var(--border-float);
   border-radius: 10px;
@@ -1328,6 +1316,13 @@ kbd {
   background: color-mix(in srgb, var(--added) 45%, transparent);
 }
 
+.quality-popover-risk {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
 .changes-message,
 .changes-empty {
   font-size: 12px;
@@ -1413,6 +1408,37 @@ kbd {
   text-decoration: line-through;
   color: var(--text-muted);
 }
+
+/* Hotspots: the score sits in a tinted capsule, the row itself stays quiet. */
+
+.risk-pill {
+  border-radius: 999px;
+  border: 1px solid;
+  padding: 1px 7px;
+  font-size: 10px;
+}
+
+.risk-pill.risk-high {
+  border-color: color-mix(in srgb, var(--deleted) 35%, transparent);
+  background: color-mix(in srgb, var(--deleted) 12%, transparent);
+}
+
+.risk-pill.risk-medium {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.risk-score {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.risk-score.risk-high { color: var(--deleted); }
+.risk-score.risk-medium { color: var(--warn); }
+.risk-score.improvement { color: var(--added); }
 
 .change-name {
   flex: 1;
@@ -1537,6 +1563,21 @@ kbd {
   padding: 0 6px 0 8px;
   flex: none;
 }
+
+/* Two marks on a row (status + risk): only the first pushes to the right. */
+.tree-mark + .tree-mark {
+  margin-left: 0;
+}
+
+.tree-risk {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.tree-risk.risk-high { color: var(--deleted); }
+.tree-risk.risk-medium { color: var(--warn); }
 
 .tree-dot {
   width: 6px;

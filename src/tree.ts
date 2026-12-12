@@ -1,5 +1,5 @@
 import { api, type Entry } from "./api";
-import { ChangeIndex, STATUS_LABEL, STATUS_LETTER } from "./changes";
+import { ChangeIndex, RiskIndex, STATUS_LABEL, STATUS_LETTER } from "./changes";
 import { chevron, h } from "./dom";
 import { t } from "./i18n";
 
@@ -21,6 +21,7 @@ export class FileTree {
   private nodes = new Map<string, TreeNode>();
   private activePath: string | null = null;
   private changes = new ChangeIndex(null);
+  private risk = new RiskIndex();
   private onlyChanged = false;
 
   constructor(
@@ -58,6 +59,12 @@ export class FileTree {
     } else {
       for (const node of this.nodes.values()) this.decorate(node);
     }
+  }
+
+  /** Risk of every file (churn × complexity): a score on each file of the tree. */
+  setRisk(risk: RiskIndex): void {
+    this.risk = risk;
+    for (const node of this.nodes.values()) this.decorate(node);
   }
 
   async setOnlyChanged(value: boolean): Promise<void> {
@@ -139,9 +146,9 @@ export class FileTree {
     return wrapper;
   }
 
-  /** Git status on a file, a dot on a folder that contains changes. */
+  /** Git status and risk score on a file, a dot on a folder that contains changes. */
   private decorate(node: TreeNode): void {
-    node.row.querySelector(".tree-mark")?.remove();
+    for (const mark of node.row.querySelectorAll(".tree-mark")) mark.remove();
     node.row.classList.remove("changed", "changed-added", "changed-modified", "changed-deleted", "changed-renamed");
     const { entry } = node;
     if (entry.isDir) {
@@ -151,15 +158,24 @@ export class FileTree {
       return;
     }
     const change = this.changes.get(entry.path);
-    if (!change) return;
-    node.row.classList.add("changed", `changed-${change.status}`);
-    node.row.append(
-      h(
-        "span",
-        { class: `tree-mark status-text status-${change.status}`, title: STATUS_LABEL[change.status] },
-        STATUS_LETTER[change.status],
-      ),
-    );
+    if (change) {
+      node.row.classList.add("changed", `changed-${change.status}`);
+      node.row.append(
+        h(
+          "span",
+          { class: `tree-mark status-text status-${change.status}`, title: STATUS_LABEL[change.status] },
+          STATUS_LETTER[change.status],
+        ),
+      );
+    }
+    // A weak score on every file would drown the explorer: only ≥ 33 speaks.
+    const risk = this.risk.percent(entry.path);
+    const level = this.risk.level(risk);
+    if (risk !== null && level) {
+      node.row.append(
+        h("span", { class: `tree-mark tree-risk risk-pill risk-${level}`, title: t.riskTitle(risk) }, String(risk)),
+      );
+    }
   }
 
   private async expand(node: TreeNode): Promise<void> {

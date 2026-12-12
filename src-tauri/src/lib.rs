@@ -22,6 +22,7 @@ pub fn run() {
             git::file_hunks,
             git::base_file,
             metrics::code_review,
+            metrics::risk_scores,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Vigie");
