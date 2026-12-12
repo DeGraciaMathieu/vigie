@@ -47,7 +47,7 @@ a file the branch made more complex or harder to maintain carries its findings �
 the numbers before and after, the threshold they crossed, a suggestion — in a
 popover on its score.
 
-![The quality findings of a file, opened from its risk score: its maintainability index dropped, three new functions passed the complexity threshold, and the popover ends with the file's risk](docs/screenshots/quality.png)
+![The quality popover, opened from a file's risk score: the chain behind the score (hotspot × coupling weight), the maintainability drop, and three new functions grouped over the complexity threshold](docs/screenshots/quality.png)
 
 **Read the diff in place.** Changed lines are marked in the margin. Turn on
 *Old code* to see the removed lines right above the ones that replaced them.
