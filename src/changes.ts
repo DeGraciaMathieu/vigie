@@ -79,10 +79,10 @@ export class ChangeIndex {
 
 /** Composite risk of every file, as the backend computed it (0–100 absolute). */
 export class RiskIndex {
-  private readonly byPath: Map<string, number>;
+  private readonly byPath: Map<string, RiskScore>;
 
   constructor(scores: RiskScore[] = []) {
-    this.byPath = new Map(scores.map((entry) => [entry.file, entry.score]));
+    this.byPath = new Map(scores.map((entry) => [entry.file, entry]));
   }
 
   get empty(): boolean {
@@ -91,8 +91,13 @@ export class RiskIndex {
 
   /** The file's 0–100 score, or null when the file wasn't analyzed. */
   percent(path: string): number | null {
-    const score = this.byPath.get(path);
-    return score === undefined ? null : Math.round(Math.min(100, Math.max(0, score)));
+    const entry = this.byPath.get(path);
+    return entry === undefined ? null : Math.round(Math.min(100, Math.max(0, entry.score)));
+  }
+
+  /** Everything behind the score, for the popover's breakdown. */
+  details(path: string): RiskScore | null {
+    return this.byPath.get(path) ?? null;
   }
 
   level(percent: number | null): "high" | "medium" | null {
@@ -180,11 +185,8 @@ export class ChangesPanel {
     if (!level && !findings?.length) return null;
     let indicator: HTMLElement;
     if (level) {
-      indicator = h(
-        "span",
-        { class: `risk-score risk-pill risk-${level}`, title: findings?.length ? undefined : t.riskTitle(risk as number) },
-        String(risk),
-      );
+      indicator = h("span", { class: `risk-score risk-pill risk-${level}` }, String(risk));
+      if (!findings?.length) indicator.append(h("span", { class: "sr-only" }, t.riskTitle(risk as number)));
     } else {
       const severities = (findings ?? []).filter((finding) => finding.kind === "regression").map((finding) => finding.severity);
       const worst = severities.includes("high") ? "high" : severities.length > 0 ? "medium" : null;
@@ -194,8 +196,9 @@ export class ChangesPanel {
       indicator.append(
         h("span", { class: "sr-only" }, [t.qualityBadge(findings.length), ...findings.map((finding) => finding.message)].join(". ")),
       );
-      qualityPopover(indicator, path, findings, risk);
     }
+    const details = this.risk.details(path);
+    if (findings?.length || details) qualityPopover(indicator, path, findings ?? [], details);
     return indicator;
   }
 

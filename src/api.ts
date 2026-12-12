@@ -99,6 +99,21 @@ export interface RiskScore {
   file: string;
   /** 0–100, absolute: 100 = as complex and as active as the project gets. */
   score: number;
+  /** 0–1: how close the file sits to the busiest, most complex corner. */
+  hotspot: number;
+  /** 0.5–1: the incoming-coupling weight applied to the hotspot. */
+  weight: number;
+  /** The branch touches this file, so it counts as fully active. */
+  onBranch: boolean;
+  /** Commits touching the file over the last year, and the project's max. */
+  commits: number;
+  maxCommits: number;
+  /** Cyclomatic complexity, and the project's max. */
+  cyclomatic: number;
+  maxCyclomatic: number;
+  /** Files depending on this one, and the project's max. */
+  afferent: number;
+  maxAfferent: number;
 }
 
 export interface Hunk {

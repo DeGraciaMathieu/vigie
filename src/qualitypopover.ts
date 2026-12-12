@@ -1,9 +1,13 @@
-import type { ReviewFinding } from "./api";
+import type { ReviewFinding, RiskScore } from "./api";
 import { basename, h } from "./dom";
 import { t } from "./i18n";
 
 /** Below this maintainability index, ast-metrics considers a file hard to maintain. */
 const HEALTHY_MAINTAINABILITY = 85;
+
+/** ast-metrics' rule for a new function over the complexity threshold: its
+ * findings repeat the same sentence, so two or more collapse into one block. */
+const NEW_COMPLEX_RULE = "new-complex-function";
 
 /** Worst first: regressions by severity, then improvements. */
 function rank(finding: ReviewFinding): number {
@@ -21,7 +25,7 @@ function severityLabel(finding: ReviewFinding): string {
 }
 
 /** Opens the findings popover when `anchor` (the row's score or marker) is hovered. */
-export function qualityPopover(anchor: HTMLElement, path: string, findings: ReviewFinding[], risk: number | null = null): void {
+export function qualityPopover(anchor: HTMLElement, path: string, findings: ReviewFinding[], risk: RiskScore | null = null): void {
   const sorted = [...findings].sort((a, b) => rank(a) - rank(b));
   attach(anchor, () => buildPopover(path, sorted, risk));
 }
@@ -88,7 +92,7 @@ function show(anchor: HTMLElement, element: HTMLElement): void {
   document.addEventListener("scroll", hideQualityPopover, true);
 }
 
-function buildPopover(path: string, findings: ReviewFinding[], risk: number | null): HTMLElement {
+function buildPopover(path: string, findings: ReviewFinding[], risk: RiskScore | null): HTMLElement {
   return h(
     "div",
     { class: "quality-popover", role: "tooltip" },
@@ -96,10 +100,88 @@ function buildPopover(path: string, findings: ReviewFinding[], risk: number | nu
       "div",
       { class: "quality-popover-header" },
       h("span", { class: "quality-popover-file" }, basename(path)),
-      h("span", { class: "quality-popover-count" }, t.qualityCount(findings.length)),
+      findings.length ? h("span", { class: "quality-popover-count" }, t.qualityCount(findings.length)) : null,
     ),
-    ...findings.map((finding) => findingBlock(finding)),
-    risk !== null ? h("div", { class: "quality-popover-risk" }, t.riskTitle(risk)) : null,
+    risk ? riskSection(risk, findings.length > 0) : null,
+    ...findingBlocks(findings),
+  );
+}
+
+/** The findings in order, with the repetitive new-complex-function ones collapsed. */
+function findingBlocks(findings: ReviewFinding[]): HTMLElement[] {
+  const repeated = findings.filter((finding) => finding.kind === "regression" && finding.rule === NEW_COMPLEX_RULE);
+  if (repeated.length < 2) return findings.map((finding) => findingBlock(finding));
+  const blocks: HTMLElement[] = [];
+  let groupPlaced = false;
+  for (const finding of findings) {
+    if (repeated.includes(finding)) {
+      if (!groupPlaced) {
+        blocks.push(groupBlock(repeated));
+        groupPlaced = true;
+      }
+    } else {
+      blocks.push(findingBlock(finding));
+    }
+  }
+  return blocks;
+}
+
+/** One block for N identical new-complex-function findings: "embedColor 12 · retryDelay 13 · …". */
+function groupBlock(findings: ReviewFinding[]): HTMLElement {
+  const cls = severityClass(findings[0]);
+  const threshold = findings[0].message.match(/threshold:\s*(\d+)/)?.[1] ?? null;
+  const members = findings
+    .map((finding) => {
+      const name = finding.subject?.split("::").pop();
+      const value = finding.after !== null ? formatValue(finding.after) : null;
+      return [name, value].filter(Boolean).join(" ");
+    })
+    .filter(Boolean)
+    .join(" · ");
+  return h(
+    "div",
+    { class: "quality-finding" },
+    h(
+      "div",
+      { class: "quality-finding-title" },
+      h("span", { class: `quality-finding-icon ${cls}`, "aria-hidden": "true" }, "▲"),
+      h("span", { class: "quality-finding-message" }, t.qualityNewComplexGroup(findings.length, threshold)),
+      h("span", { class: `quality-pill ${cls}` }, severityLabel(findings[0])),
+    ),
+    members ? h("div", { class: "quality-finding-sub" }, members) : null,
+    findings[0].suggestion ? h("div", { class: "quality-finding-suggestion" }, findings[0].suggestion) : null,
+  );
+}
+
+/**
+ * The computation chain behind the score: hotspot × coupling weight = risk,
+ * each card carrying its value, with the raw numbers spelled out below.
+ */
+function riskSection(risk: RiskScore, hasFindings: boolean): HTMLElement {
+  const score = Math.round(Math.min(100, Math.max(0, risk.score)));
+  const level = score >= 66 ? "risk-high" : score >= 33 ? "risk-medium" : "risk-low";
+  const card = (value: string, label: string, extra = "") =>
+    h(
+      "span",
+      { class: `quality-eq-card${extra}` },
+      h("b", {}, value),
+      h("span", { class: "quality-eq-card-label" }, label),
+    );
+  return h(
+    "div",
+    { class: `quality-popover-risk${hasFindings ? " with-findings" : ""}` },
+    h(
+      "div",
+      { class: "quality-eq", "aria-hidden": "true" },
+      card(risk.hotspot.toFixed(2), t.riskHotspot),
+      h("span", { class: "quality-eq-op" }, "×"),
+      card(risk.weight.toFixed(2), t.riskWeight),
+      h("span", { class: "quality-eq-op" }, "="),
+      card(String(score), t.riskOutOf, ` result ${level}`),
+    ),
+    h("span", { class: "sr-only" }, t.riskTitle(score)),
+    h("div", { class: "quality-eq-note" }, h("b", {}, t.riskHotspotName), ` — ${t.riskHotspotNote(risk)}`),
+    h("div", { class: "quality-eq-note" }, h("b", {}, t.riskWeightName), ` — ${t.riskWeightNote(risk)}`),
   );
 }
 
@@ -114,7 +196,7 @@ function findingBlock(finding: ReviewFinding): HTMLElement {
       "div",
       { class: "quality-finding-title" },
       h("span", { class: `quality-finding-icon ${cls}`, "aria-hidden": "true" }, finding.kind === "improvement" ? "✓" : "▲"),
-      h("span", { class: "quality-finding-message" }, finding.message),
+      h("span", { class: "quality-finding-message" }, finding.message.replace(" -> ", " → ")),
       h("span", { class: `quality-pill ${cls}` }, severityLabel(finding)),
     ),
     sub ? h("div", { class: "quality-finding-sub" }, sub) : null,
@@ -149,12 +231,9 @@ function bar(finding: ReviewFinding, maintainability: boolean): HTMLElement | nu
       "div",
       { class: "quality-bar" },
       maintainability ? h("span", { class: "quality-bar-zone", style: `left: ${HEALTHY_MAINTAINABILITY}%` }) : null,
-      beforeX !== null
-        ? h("span", {
-            class: `quality-bar-link ${cls}`,
-            style: `left: ${Math.min(beforeX, afterX)}%; width: ${Math.abs(afterX - beforeX)}%`,
-          })
-        : null,
+      // Filled up to the current value: it ends on the marker, so it never
+      // runs through the healthy zone the way a before→after line would.
+      h("span", { class: `quality-bar-fill ${cls}`, style: `width: ${afterX}%` }),
       beforeX !== null ? h("span", { class: "quality-bar-marker before", style: `left: ${beforeX}%` }) : null,
       h("span", { class: `quality-bar-marker after ${cls}`, style: `left: ${afterX}%` }),
     ),

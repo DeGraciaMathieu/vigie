@@ -1121,12 +1121,12 @@ kbd {
   width: min(440px, calc(100vw - 16px));
   background: var(--bg-float);
   border: 1px solid var(--border-float);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 12px 32px var(--shadow);
-  padding: 12px 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   font-size: 12px;
 }
 
@@ -1165,7 +1165,7 @@ kbd {
 
 .quality-finding + .quality-finding {
   border-top: 1px solid var(--border);
-  padding-top: 10px;
+  padding-top: 12px;
 }
 
 .quality-finding-title {
@@ -1251,16 +1251,18 @@ kbd {
   background: color-mix(in srgb, var(--added) 30%, transparent);
 }
 
-.quality-bar-link {
+.quality-bar-fill {
   position: absolute;
-  top: 1.5px;
-  height: 2px;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
 }
 
-.quality-bar-link.severity-high { background: color-mix(in srgb, var(--deleted) 60%, transparent); }
-.quality-bar-link.severity-medium,
-.quality-bar-link.severity-low { background: color-mix(in srgb, var(--warn) 60%, transparent); }
-.quality-bar-link.improvement { background: color-mix(in srgb, var(--added) 60%, transparent); }
+.quality-bar-fill.severity-high { background: color-mix(in srgb, var(--deleted) 30%, transparent); }
+.quality-bar-fill.severity-medium,
+.quality-bar-fill.severity-low { background: color-mix(in srgb, var(--warn) 30%, transparent); }
+.quality-bar-fill.improvement { background: color-mix(in srgb, var(--added) 30%, transparent); }
 
 .quality-bar-marker {
   position: absolute;
@@ -1316,11 +1318,85 @@ kbd {
   background: color-mix(in srgb, var(--added) 45%, transparent);
 }
 
+/* The computation chain behind the score: hotspot × coupling weight = risk. */
 .quality-popover-risk {
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-  font-size: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quality-popover-risk.with-findings {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.quality-eq {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.quality-eq-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px 7px;
+  border: 1px solid var(--border-float);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
+  text-align: center;
+}
+
+.quality-eq-card b {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-strong);
+}
+
+.quality-eq-card-label {
+  font-size: 10.5px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.quality-eq-card.result.risk-high {
+  border-color: color-mix(in srgb, var(--deleted) 40%, transparent);
+  background: color-mix(in srgb, var(--deleted) 12%, transparent);
+}
+
+.quality-eq-card.result.risk-high b { color: var(--deleted); }
+
+.quality-eq-card.result.risk-medium {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.quality-eq-card.result.risk-medium b { color: var(--warn); }
+
+.quality-eq-op {
+  align-self: center;
+  flex: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.quality-eq-note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.quality-eq-note b {
+  font-weight: 600;
+  color: var(--text);
 }
 
 .changes-message,
