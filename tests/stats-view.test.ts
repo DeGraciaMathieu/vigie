@@ -37,6 +37,19 @@ it("lists only the branch's files, riskiest first; the rest stays as context dot
   expect(container.querySelectorAll(".stats-dot.branch").length).toBe(2);
 });
 
+it("a context file with no measured complexity stays off the plot; a branch file keeps its dot", () => {
+  const { container } = renderView(
+    ["src/empty.ts"],
+    [
+      riskScore({ file: "src/empty.ts", score: 0, onBranch: true, cyclomatic: 0 }),
+      riskScore({ file: "src/kernel.ts", score: 0, onBranch: false, cyclomatic: 0 }),
+      riskScore({ file: "src/context.ts", score: 10, onBranch: false, cyclomatic: 12 }),
+    ],
+  );
+  expect(container.querySelectorAll(".stats-dot.context").length).toBe(1);
+  expect(container.querySelectorAll(".stats-dot.branch").length).toBe(1);
+});
+
 it("a row and its dot both open the file", () => {
   const { container, opened } = renderView(
     ["src/risky.ts"],

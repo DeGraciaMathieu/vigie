@@ -121,9 +121,11 @@ export class StatsView {
     );
 
     // Context first, the branch on top; within each group, big dots first so
-    // small neighbors stay hoverable.
+    // small neighbors stay hoverable. A context file the report measured no
+    // complexity for would sit at zero and say nothing: it stays off the plot
+    // (the branch's own files are the subject, so they are always drawn).
     const byRadius = (a: RiskScore, b: RiskScore) => radius(b) - radius(a);
-    for (const score of scores.filter((entry) => !entry.onBranch).sort(byRadius)) {
+    for (const score of scores.filter((entry) => !entry.onBranch && entry.cyclomatic > 0).sort(byRadius)) {
       plot.append(
         svg(
           "circle",
