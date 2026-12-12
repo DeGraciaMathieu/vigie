@@ -16,17 +16,25 @@ changed, and lets you read it comfortably. It never edits a file.
 
 **Start from the changes.** Vigie opens on what the branch changed since it left
 `main`: committed work, uncommitted edits and new files. Each file shows its lines
-added and removed, and an orange dot marks work that isn't committed yet.
+added and removed, and when the branch mixes committed and uncommitted work, a dot
+on the status badge marks what isn't committed yet.
 
 **See where the changes are.** The Tree view shows only the folders that lead to a
 change, with how many of their files moved (`2/23`). A folder created by the branch
 is marked as new.
 
-**Spot what got worse.** Every branch is reviewed by
+**Know where the risk lives.** Vigie scores every file of the project out of 100:
+how complex it is, times how alive it is — its commits over the last year, and
+whatever the branch touches counts as fully active — weighted by how many other
+files depend on it. Files that deserve attention wear their score in the changes
+and in the file tree, and the List view sorts by risk, so you review the dangerous
+work first.
+
+**Spot what got worse.** Every branch is also reviewed by
 [ast-metrics](https://github.com/ast-metrics/ast-metrics), bundled with the app:
-a quality line sums up the regressions and improvements, and a ▲ marks each
-file the branch made more complex or harder to maintain, with the details on
-hover.
+a file the branch made more complex or harder to maintain carries its findings —
+the numbers before and after, the threshold they crossed, a suggestion — in a
+popover on its score.
 
 ![The quality details of a file: its maintainability index dropped and three new functions passed the complexity threshold](docs/screenshots/quality.png)
 
