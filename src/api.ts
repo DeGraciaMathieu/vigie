@@ -114,6 +114,17 @@ export interface RiskScore {
   /** Files depending on this one, and the project's max. */
   afferent: number;
   maxAfferent: number;
+  /** Files this one depends on. */
+  efferent: number;
+  /** Lines of the file, and the logical ones among them. */
+  loc: number;
+  lloc: number;
+  /** Maintainability index (ast-metrics' 0–100 scale), when reported. */
+  maintainability: number | null;
+  /** Halstead measures, when the report carries them. */
+  halsteadVolume: number | null;
+  halsteadDifficulty: number | null;
+  halsteadEffort: number | null;
 }
 
 export interface Hunk {

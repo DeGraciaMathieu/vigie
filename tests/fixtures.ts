@@ -14,6 +14,13 @@ export function riskScore(overrides: Partial<RiskScore> = {}): RiskScore {
     maxCyclomatic: 40,
     afferent: 1,
     maxAfferent: 73,
+    efferent: 5,
+    loc: 120,
+    lloc: 64,
+    maintainability: 52.9,
+    halsteadVolume: 150.4,
+    halsteadDifficulty: 4.3,
+    halsteadEffort: 1467,
     ...overrides,
   };
 }
