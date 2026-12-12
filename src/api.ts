@@ -93,11 +93,11 @@ export interface Review {
   improvements: ReviewFinding[];
 }
 
-/** Risk of a file of the project (churn × complexity), from `ast-metrics analyze`. */
+/** Composite risk of a file: hotspot (activity × complexity) weighted by incoming coupling. */
 export interface RiskScore {
   /** Path relative to the open folder, like FileChange. */
   file: string;
-  /** Relative to the project: the front end normalizes against the max. */
+  /** 0–100, absolute: 100 = as complex and as active as the project gets. */
   score: number;
 }
 

@@ -70,25 +70,22 @@ export class ChangeIndex {
   }
 }
 
-/** Risk of every file of the project, normalized against the riskiest one. */
+/** Composite risk of every file, as the backend computed it (0–100 absolute). */
 export class RiskIndex {
   private readonly byPath: Map<string, number>;
-  private readonly max: number;
 
   constructor(scores: RiskScore[] = []) {
     this.byPath = new Map(scores.map((entry) => [entry.file, entry.score]));
-    this.max = scores.reduce((max, entry) => Math.max(max, entry.score), 0);
   }
 
   get empty(): boolean {
-    return this.max <= 0;
+    return this.byPath.size === 0;
   }
 
-  /** 0–100 relative to the riskiest file of the project, or null when unknown. */
+  /** The file's 0–100 score, or null when the file wasn't analyzed. */
   percent(path: string): number | null {
     const score = this.byPath.get(path);
-    if (score === undefined || this.max <= 0) return null;
-    return Math.round((score / this.max) * 100);
+    return score === undefined ? null : Math.round(Math.min(100, Math.max(0, score)));
   }
 
   level(percent: number | null): "high" | "medium" | null {

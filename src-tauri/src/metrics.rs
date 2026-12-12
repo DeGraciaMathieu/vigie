@@ -9,14 +9,16 @@
 //! The binary is bundled with the app as a Tauri sidecar
 //! (`scripts/fetch-ast-metrics.mjs` downloads it before dev and build).
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::git::{git, split_nul};
 use crate::i18n::tr;
-use crate::workspace::{blocking, current_root, AppState};
+use crate::workspace::{blocking, AppState};
 
 #[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -67,13 +69,18 @@ pub struct Review {
     improvements: Vec<ReviewFinding>,
 }
 
-/// Risk of one file of the project, as computed by `ast-metrics analyze`.
+/// A hotspot without dependents keeps this share of its score (1.0 would
+/// cancel the coupling weighting entirely).
+const COUPLING_FLOOR: f64 = 0.5;
+
+/// Composite risk of one file: hotspot (activity × complexity, ast-metrics'
+/// corner-distance geometry) weighted by incoming coupling, on 0–100.
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RiskScore {
     /// Path relative to the open folder, like the Git changes.
     file: String,
-    /// Churn × complexity; the scale is relative to the project, not bounded.
+    /// 0–100, absolute: 100 = as complex and as active as the project gets.
     score: f64,
 }
 
@@ -90,29 +97,102 @@ struct AnalyzedFile {
     /// Absolute path in this report.
     path: String,
     #[serde(default)]
-    risk: Option<AnalyzedRisk>,
+    complexity: Option<AnalyzedComplexity>,
+    #[serde(default)]
+    coupling: Option<AnalyzedCoupling>,
 }
 
 #[derive(Deserialize)]
-struct AnalyzedRisk {
+struct AnalyzedComplexity {
     #[serde(default)]
-    score: Option<f64>,
+    cyclomatic: Option<f64>,
 }
 
-fn risk_scores_of(report: AnalyzeReport, root: &Path) -> Vec<RiskScore> {
+#[derive(Deserialize)]
+struct AnalyzedCoupling {
+    #[serde(default)]
+    afferent: Option<f64>,
+}
+
+/// What the composite score needs to know about one analyzed file.
+#[derive(Debug, PartialEq)]
+struct FileFacts {
+    file: String,
+    cyclomatic: f64,
+    afferent: f64,
+}
+
+fn file_facts(report: AnalyzeReport, root: &Path) -> Vec<FileFacts> {
     report
         .concerned_files
         .into_iter()
         .map(|file| {
-            // `risk.score` is serialized with omitempty: absent means 0 (a file
-            // git left alone this year), not unknown. Every analyzed file gets
-            // a score, so the front end can tell "calm" from "not analyzed".
-            let score = file.risk.and_then(|risk| risk.score).unwrap_or(0.0);
+            let cyclomatic = file.complexity.and_then(|complexity| complexity.cyclomatic).unwrap_or(0.0);
+            let afferent = file.coupling.and_then(|coupling| coupling.afferent).unwrap_or(0.0);
             let file = Path::new(&file.path)
                 .strip_prefix(root)
                 .map(|path| path.to_string_lossy().replace('\\', "/"))
                 .unwrap_or_else(|_| file.path.replace('\\', "/"));
-            RiskScore { file, score }
+            FileFacts { file, cyclomatic, afferent }
+        })
+        .collect()
+}
+
+/// Commits touching each file over the last year, the window ast-metrics uses.
+fn commit_counts(root: &Path) -> HashMap<String, u32> {
+    let Ok(bytes) = git(root, &["log", "--since=1.year", "--pretty=format:", "--name-only"]) else {
+        return HashMap::new();
+    };
+    let mut counts = HashMap::new();
+    for line in String::from_utf8_lossy(&bytes).lines().filter(|line| !line.is_empty()) {
+        *counts.entry(line.to_string()).or_insert(0) += 1;
+    }
+    counts
+}
+
+/// Files touched by the branch: committed since the merge-base, uncommitted, untracked.
+fn changed_on_branch(root: &Path, merge_base: Option<&str>) -> HashSet<String> {
+    let mut changed = HashSet::new();
+    if let Ok(bytes) = git(root, &["diff", "--relative", "--name-only", "-z", merge_base.unwrap_or("HEAD")]) {
+        changed.extend(split_nul(&bytes));
+    }
+    if let Ok(bytes) = git(root, &["ls-files", "--others", "--exclude-standard", "-z"]) {
+        changed.extend(split_nul(&bytes));
+    }
+    changed
+}
+
+/// ast-metrics' corner-distance geometry, computed by vigie:
+/// `1 − √((1−c)² + (1−k)²)`, with one twist — a file touched by the branch is
+/// active by definition (c = 1), where ast-metrics only counts commits and so
+/// scores work in progress at 0. The result is weighted by incoming coupling
+/// (how many files depend on this one) and lands on an absolute 0–100 scale.
+fn composite_scores(
+    files: Vec<FileFacts>,
+    commits: &HashMap<String, u32>,
+    changed: &HashSet<String>,
+) -> Vec<RiskScore> {
+    let max_commits = files.iter().map(|facts| commits.get(&facts.file).copied().unwrap_or(0)).max().unwrap_or(0);
+    let max_cyclomatic = files.iter().map(|facts| facts.cyclomatic).fold(0.0, f64::max);
+    let max_afferent = files.iter().map(|facts| facts.afferent).fold(0.0, f64::max);
+    files
+        .into_iter()
+        .map(|facts| {
+            // Like ast-metrics, an axis the project knows nothing about (no
+            // commits anywhere, no complexity anywhere) contributes nothing.
+            let horizontal = if changed.contains(&facts.file) || max_commits == 0 {
+                0.0
+            } else {
+                1.0 - f64::from(commits.get(&facts.file).copied().unwrap_or(0)) / f64::from(max_commits)
+            };
+            let vertical = if max_cyclomatic > 0.0 { 1.0 - facts.cyclomatic / max_cyclomatic } else { 0.0 };
+            let hotspot = (1.0 - (horizontal * horizontal + vertical * vertical).sqrt()).clamp(0.0, 1.0);
+            let weight = if max_afferent > 0.0 {
+                COUPLING_FLOOR + (1.0 - COUPLING_FLOOR) * (facts.afferent / max_afferent)
+            } else {
+                1.0
+            };
+            RiskScore { file: facts.file, score: (hotspot * weight * 100.0).round() }
         })
         .collect()
 }
@@ -172,13 +252,14 @@ pub async fn code_review(state: State<'_, AppState>) -> Result<Review, String> {
     .await
 }
 
-/// Risk score (churn × complexity) of every file of the project, by
-/// `ast-metrics analyze`. Heavier than `review` (it walks the whole project),
-/// so the front end calls it in the background; the report only exists as a
-/// file, written to the temporary folder then removed.
+/// Composite risk of every file: cyclomatic complexity and incoming coupling
+/// from `ast-metrics analyze`, activity from Git (commits over a year, plus
+/// the branch's work in progress). Heavier than `review` (it walks the whole
+/// project), so the front end calls it in the background; the report only
+/// exists as a file, written to the temporary folder then removed.
 #[tauri::command]
 pub async fn risk_scores(state: State<'_, AppState>) -> Result<Vec<RiskScore>, String> {
-    let root = current_root(&state)?;
+    let (root, merge_base) = state.git_context()?;
     blocking(move || {
         let program = sidecar_path()?;
         let report = std::env::temp_dir().join(format!("vigie-risk-{}.json", std::process::id()));
@@ -198,7 +279,10 @@ pub async fn risk_scores(state: State<'_, AppState>) -> Result<Vec<RiskScore>, S
         let _ = std::fs::remove_file(&report);
         let parsed: AnalyzeReport = serde_json::from_slice(&bytes)
             .map_err(|error| format!("{}{error}", tr("Rapport ast-metrics illisible : ", "Unreadable ast-metrics report: ")))?;
-        Ok(risk_scores_of(parsed, &root))
+        let facts = file_facts(parsed, &root);
+        let commits = commit_counts(&root);
+        let changed = changed_on_branch(&root, merge_base.as_deref());
+        Ok(composite_scores(facts, &commits, &changed))
     })
     .await
 }
@@ -280,23 +364,63 @@ mod tests {
         // Output of `ast-metrics analyze --report-json` (v0.44.0), abbreviated.
         let json = r#"{
             "concernedFiles": [
-                {"path": "/work/repo/src/changes.ts", "complexity": {"cyclomatic": 30}, "risk": {"score": 1.67}},
+                {"path": "/work/repo/src/changes.ts", "complexity": {"cyclomatic": 30}, "coupling": {"afferent": 3, "efferent": 14}},
                 {"path": "/work/repo/vite.config.ts", "risk": {}},
                 {"path": "/work/repo/README.md"}
             ],
             "numberFiles": 3
         }"#;
         let report: AnalyzeReport = serde_json::from_slice(json.as_bytes()).unwrap();
-        let scores = risk_scores_of(report, Path::new("/work/repo"));
+        let facts = file_facts(report, Path::new("/work/repo"));
         assert_eq!(
-            scores,
+            facts,
             vec![
-                RiskScore { file: "src/changes.ts".into(), score: 1.67 },
-                // `omitempty` leaves a zero score out of the report: analyzed files without one are calm, not unknown.
-                RiskScore { file: "vite.config.ts".into(), score: 0.0 },
-                RiskScore { file: "README.md".into(), score: 0.0 },
+                FileFacts { file: "src/changes.ts".into(), cyclomatic: 30.0, afferent: 3.0 },
+                FileFacts { file: "vite.config.ts".into(), cyclomatic: 0.0, afferent: 0.0 },
+                FileFacts { file: "README.md".into(), cyclomatic: 0.0, afferent: 0.0 },
             ]
         );
+    }
+
+    /// The worked examples of the design page: real numbers from the vigie repository.
+    #[test]
+    fn computes_the_composite_score() {
+        let files = vec![
+            FileFacts { file: "src/main.ts".into(), cyclomatic: 186.0, afferent: 0.0 },
+            FileFacts { file: "src/qualitypopover.ts".into(), cyclomatic: 51.0, afferent: 1.0 },
+            FileFacts { file: "src/viewer.ts".into(), cyclomatic: 102.0, afferent: 2.0 },
+            FileFacts { file: "src/i18n.ts".into(), cyclomatic: 77.0, afferent: 10.0 },
+        ];
+        let commits = HashMap::from([
+            ("src/main.ts".to_string(), 11),
+            ("src/qualitypopover.ts".to_string(), 3),
+            ("src/viewer.ts".to_string(), 5),
+            ("src/i18n.ts".to_string(), 7),
+        ]);
+        let changed =
+            HashSet::from(["src/main.ts".to_string(), "src/qualitypopover.ts".to_string(), "src/i18n.ts".to_string()]);
+        let scores: HashMap<String, f64> =
+            composite_scores(files, &commits, &changed).into_iter().map(|score| (score.file, score.score)).collect();
+        // Max complexity, on the branch, but nothing depends on it: the floor halves it.
+        assert_eq!(scores["src/main.ts"], 50.0);
+        // New on the branch: active by definition, complexity 51/186, one dependent.
+        assert_eq!(scores["src/qualitypopover.ts"], 15.0);
+        // Not on the branch: plain hotspot (5 commits of 11), weighted by 2 dependents of 10.
+        assert_eq!(scores["src/viewer.ts"], 18.0);
+        // The project's pivot: 10 files depend on it, the weight stays at 1.
+        assert_eq!(scores["src/i18n.ts"], 41.0);
+    }
+
+    /// Outside Git (or an empty history), only complexity speaks, like ast-metrics.
+    #[test]
+    fn scores_without_git_history() {
+        let files = vec![
+            FileFacts { file: "a.php".into(), cyclomatic: 40.0, afferent: 0.0 },
+            FileFacts { file: "b.php".into(), cyclomatic: 10.0, afferent: 0.0 },
+        ];
+        let scores = composite_scores(files, &HashMap::new(), &HashSet::new());
+        assert_eq!(scores[0], RiskScore { file: "a.php".into(), score: 100.0 });
+        assert_eq!(scores[1], RiskScore { file: "b.php".into(), score: 25.0 });
     }
 
     #[test]
