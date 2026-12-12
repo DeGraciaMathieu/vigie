@@ -10,7 +10,7 @@ what changed, and whether it's right.
 Vigie is a desktop app for that moment. It opens a project, shows what the branch
 changed, and lets you read it comfortably. It never edits a file.
 
-![Vigie showing the files a branch changed, with the diff of the open file marked in the margin](docs/screenshots/changes.png)
+![Vigie showing the files a branch changed, the riskiest wearing its score, with the diff of the open file marked in the margin](docs/screenshots/changes.png)
 
 ## What it does
 
@@ -36,7 +36,7 @@ a file the branch made more complex or harder to maintain carries its findings â
 the numbers before and after, the threshold they crossed, a suggestion â€” in a
 popover on its score.
 
-![The quality details of a file: its maintainability index dropped and three new functions passed the complexity threshold](docs/screenshots/quality.png)
+![The quality findings of a file, opened from its risk score: its maintainability index dropped, three new functions passed the complexity threshold, and the popover ends with the file's risk](docs/screenshots/quality.png)
 
 **Read the diff in place.** Changed lines are marked in the margin. Turn on
 *Old code* to see the removed lines right above the ones that replaced them.
