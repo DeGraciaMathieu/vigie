@@ -182,7 +182,7 @@ export class ChangesPanel {
     if (level) {
       indicator = h(
         "span",
-        { class: `risk-score risk-${level}`, title: findings?.length ? undefined : t.riskTitle(risk as number) },
+        { class: `risk-score risk-pill risk-${level}`, title: findings?.length ? undefined : t.riskTitle(risk as number) },
         String(risk),
       );
     } else {
@@ -381,11 +381,10 @@ export class ChangesPanel {
   }
 
   private row(change: FileChange, prefix = "", depth?: number): HTMLElement {
-    const riskLevel = this.risk.level(this.risk.percent(change.path));
     const row = h(
       "button",
       {
-        class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}${riskLevel ? ` risk-${riskLevel}` : ""}`,
+        class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}`,
         style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },

@@ -1409,16 +1409,23 @@ kbd {
   color: var(--text-muted);
 }
 
-/* Hotspots: files whose risk (churn × complexity) stands out in the project. */
+/* Hotspots: the score sits in a tinted capsule, the row itself stays quiet. */
 
-.change-row.risk-high {
-  box-shadow: inset 3px 0 0 var(--deleted);
-  background: color-mix(in srgb, var(--deleted) 7%, transparent);
+.risk-pill {
+  border-radius: 999px;
+  border: 1px solid;
+  padding: 1px 7px;
+  font-size: 10px;
 }
 
-.change-row.risk-medium {
-  box-shadow: inset 3px 0 0 var(--warn);
-  background: color-mix(in srgb, var(--warn) 6%, transparent);
+.risk-pill.risk-high {
+  border-color: color-mix(in srgb, var(--deleted) 35%, transparent);
+  background: color-mix(in srgb, var(--deleted) 12%, transparent);
+}
+
+.risk-pill.risk-medium {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
 .risk-score {
@@ -1566,7 +1573,7 @@ kbd {
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 700;
-  color: var(--text-faint);
+  margin-right: 6px;
 }
 
 .tree-risk.risk-high { color: var(--deleted); }

@@ -172,7 +172,9 @@ export class FileTree {
     const risk = this.risk.percent(entry.path);
     const level = this.risk.level(risk);
     if (risk !== null && level) {
-      node.row.append(h("span", { class: `tree-mark tree-risk risk-${level}`, title: t.riskTitle(risk) }, String(risk)));
+      node.row.append(
+        h("span", { class: `tree-mark tree-risk risk-pill risk-${level}`, title: t.riskTitle(risk) }, String(risk)),
+      );
     }
   }
 
