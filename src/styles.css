@@ -1958,7 +1958,7 @@ kbd {
 
 .stats-dot.context {
   fill: var(--text-faint);
-  opacity: 0.55;
+  opacity: 0.4;
 }
 
 .stats-dot.branch {
