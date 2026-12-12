@@ -30,13 +30,13 @@ function renderPanel(paths: string[], scores: RiskScore[], review: Review | null
 
 function clickButton(root: HTMLElement, label: string): void {
   const button = [...root.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith(label));
-  if (!button) throw new Error(`bouton « ${label} » introuvable`);
+  if (!button) throw new Error(`no "${label}" button`);
   button.click();
 }
 
 function row(container: HTMLElement, path: string): HTMLElement {
   const found = container.querySelector<HTMLElement>(`.change-row[data-path="${path}"]`);
-  if (!found) throw new Error(`pas de ligne pour ${path}`);
+  if (!found) throw new Error(`no row for ${path}`);
   return found;
 }
 
@@ -48,7 +48,7 @@ function visibleText(element: Element | null): string {
   return clone.textContent ?? "";
 }
 
-it("un fichier risqué porte sa note arrondie, un fichier calme reste nu", () => {
+it("a risky file wears its rounded score, a calm file stays bare", () => {
   const container = renderPanel(
     ["src/risky.ts", "src/warm.ts", "src/calm.ts"],
     [
@@ -66,7 +66,7 @@ it("un fichier risqué porte sa note arrondie, un fichier calme reste nu", () =>
   expect(row(container, "src/calm.ts").querySelector(".risk-score")).toBeNull();
 });
 
-it("un fichier signalé mais à note faible garde son marqueur ▲", () => {
+it("a flagged file with a weak score keeps its ▲ marker", () => {
   const finding = { ...maintainabilityDrop(), file: "src/flagged.ts" };
   const container = renderPanel(
     ["src/flagged.ts"],
@@ -82,7 +82,7 @@ it("un fichier signalé mais à note faible garde son marqueur ▲", () => {
   expect(row(container, "src/flagged.ts").querySelector(".risk-score")?.textContent).toContain("▲");
 });
 
-it("la vue Liste sait trier par risque décroissant", () => {
+it("the List view sorts by descending risk", () => {
   const container = renderPanel(
     ["src/a.ts", "src/b.ts", "src/c.ts"],
     [

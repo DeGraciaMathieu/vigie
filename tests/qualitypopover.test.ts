@@ -27,11 +27,11 @@ function hover(findings: ReviewFinding[], risk: RiskScore | null): HTMLElement {
   anchor.dispatchEvent(new Event("mouseenter"));
   vi.advanceTimersByTime(200);
   const popover = document.querySelector<HTMLElement>(".quality-popover");
-  if (!popover) throw new Error("le popover ne s'est pas ouvert");
+  if (!popover) throw new Error("the popover did not open");
   return popover;
 }
 
-it("explique la note au survol : hotspot × poids du couplage = risque, avec les valeurs brutes", () => {
+it("explains the score on hover: hotspot × coupling weight = risk, with the raw numbers", () => {
   const popover = hover([], riskScore());
   const text = popover.textContent ?? "";
   expect(text).toContain("1.00");
@@ -46,7 +46,7 @@ it("explique la note au survol : hotspot × poids du couplage = risque, avec les
   expect(popover.querySelector(".quality-popover-count")).toBeNull();
 });
 
-it("adapte les explications : hors branche, sans historique Git, sans couplage", () => {
+it("adapts the explanations: off the branch, no Git history, no coupling", () => {
   let text = hover([], riskScore({ onBranch: false })).textContent ?? "";
   expect(text).toContain("4 commits of 11 over the last year");
   hideQualityPopover();
@@ -59,7 +59,7 @@ it("adapte les explications : hors branche, sans historique Git, sans couplage",
   expect(text).toContain("no measured coupling");
 });
 
-it("montre les signalements du pire au meilleur, sans équation quand la note manque", () => {
+it("lists findings worst first, without the equation when the score is missing", () => {
   const popover = hover([newComplexFunction("embedColor", 12, 53), maintainabilityDrop()], null);
   expect(popover.querySelector(".quality-eq")).toBeNull();
   expect(popover.querySelector(".quality-popover-count")?.textContent).toBe("2 findings");
@@ -67,7 +67,7 @@ it("montre les signalements du pire au meilleur, sans équation quand la note ma
   expect(first?.textContent).toContain("Maintainability index: 96 → 53");
 });
 
-it("regroupe les fonctions nouvelles trop complexes en une seule ligne", () => {
+it("collapses repeated new complex functions into one line", () => {
   const popover = hover(
     [
       maintainabilityDrop(),
@@ -85,14 +85,14 @@ it("regroupe les fonctions nouvelles trop complexes en une seule ligne", () => {
   expect(group.textContent).toContain("Extract smaller, well-named functions");
 });
 
-it("laisse un signalement isolé tel quel, sans le regrouper", () => {
+it("keeps a lone finding verbatim, ungrouped", () => {
   const popover = hover([maintainabilityDrop(), newComplexFunction("embedColor", 12, 53)], riskScore());
   const blocks = popover.querySelectorAll(".quality-finding");
   expect(blocks).toHaveLength(2);
   expect(blocks[1].textContent).toContain("New function with cyclomatic complexity 12 (threshold: 10)");
 });
 
-it("dessine la chute de maintenabilité : remplissage jusqu'à la valeur actuelle, l'ancienne en repère", () => {
+it("draws the maintainability drop: filled up to the current value, the old one as a marker", () => {
   const popover = hover([maintainabilityDrop()], null);
   const text = popover.textContent ?? "";
   expect(text).toContain("52.9");
@@ -102,7 +102,7 @@ it("dessine la chute de maintenabilité : remplissage jusqu'à la valeur actuell
   expect(popover.querySelector(".quality-bar-marker.before")).not.toBeNull();
 });
 
-it("se referme quand le pointeur quitte la capsule", () => {
+it("closes when the pointer leaves the capsule", () => {
   hover([], riskScore());
   anchor.dispatchEvent(new Event("mouseleave"));
   vi.advanceTimersByTime(400);
