@@ -30,6 +30,17 @@ files depend on it. Files that deserve attention wear their score in the changes
 and in the file tree, and the List view sorts by risk, so you review the dangerous
 work first.
 
+```
+risk = (1 − √((1 − activity)² + (1 − complexity)²)) × (0.5 + 0.5 × coupling) × 100
+```
+
+Each term is the file's value relative to the project's maximum: *activity* its
+commits over the last year (a file the branch touches scores 1), *complexity* its
+cyclomatic complexity, *coupling* how many files depend on it. The first factor
+is [ast-metrics](https://github.com/ast-metrics/ast-metrics)' hotspot geometry:
+the closer a file gets to the most active **and** most complex corner of the
+project, the closer it gets to 100. A file nothing depends on keeps half its score.
+
 **Spot what got worse.** Every branch is also reviewed by
 [ast-metrics](https://github.com/ast-metrics/ast-metrics), bundled with the app:
 a file the branch made more complex or harder to maintain carries its findings —
