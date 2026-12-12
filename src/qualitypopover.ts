@@ -33,6 +33,7 @@ export function qualityPopover(anchor: HTMLElement, path: string, findings: Revi
 // --- the popover (one at a time, shared by every row) ---
 
 let popover: HTMLElement | null = null;
+let backdrop: HTMLElement | null = null;
 let showTimer: number | undefined;
 let hideTimer: number | undefined;
 
@@ -42,6 +43,8 @@ export function hideQualityPopover(): void {
   if (!popover) return;
   popover.remove();
   popover = null;
+  backdrop?.remove();
+  backdrop = null;
   document.removeEventListener("pointerdown", hideQualityPopover, true);
   document.removeEventListener("scroll", hideQualityPopover, true);
 }
@@ -79,7 +82,10 @@ function show(anchor: HTMLElement, element: HTMLElement): void {
   popover = element;
   popover.addEventListener("mouseenter", () => window.clearTimeout(hideTimer));
   popover.addEventListener("mouseleave", scheduleHide);
-  document.body.append(popover);
+  // A light veil under the popover, so it stands out; it must not catch the
+  // pointer, or hovering the rows underneath would close the popover.
+  backdrop = h("div", { class: "quality-popover-backdrop", "aria-hidden": "true" });
+  document.body.append(backdrop, popover);
   // Beside the row, flipped to the left when the window edge is too close.
   const rect = anchor.getBoundingClientRect();
   const { width, height } = popover.getBoundingClientRect();
