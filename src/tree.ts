@@ -168,12 +168,11 @@ export class FileTree {
         ),
       );
     }
+    // A weak score on every file would drown the explorer: only ≥ 33 speaks.
     const risk = this.risk.percent(entry.path);
-    if (risk !== null) {
-      const level = this.risk.level(risk);
-      node.row.append(
-        h("span", { class: `tree-mark tree-risk${level ? ` risk-${level}` : ""}`, title: t.riskTitle(risk) }, String(risk)),
-      );
+    const level = this.risk.level(risk);
+    if (risk !== null && level) {
+      node.row.append(h("span", { class: `tree-mark tree-risk risk-${level}`, title: t.riskTitle(risk) }, String(risk)));
     }
   }
 

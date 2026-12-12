@@ -955,6 +955,7 @@ kbd {
 .status-renamed { --status: var(--renamed); }
 
 .status-badge {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 16px;
@@ -986,6 +987,18 @@ kbd {
 
 .stat-added { color: var(--added); }
 .stat-deleted { color: var(--deleted); }
+
+/* Uncommitted work, hung on the badge's corner (shown only when the list mixes both states). */
+.status-badge.has-uncommitted::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--highlight);
+}
 
 .uncommitted-dot {
   width: 7px;

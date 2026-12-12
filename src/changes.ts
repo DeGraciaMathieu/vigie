@@ -18,11 +18,18 @@ export const STATUS_LABEL: Record<ChangeStatus, string> = {
   renamed: t.statusRenamed,
 };
 
-/** A / M / D / R badge, shared by the list, the tree and ⌘P. */
-export function statusBadge(change: FileChange): HTMLElement {
+/**
+ * A / M / D / R badge, shared by the list, the tree and ⌘P.
+ * `uncommittedDot` hangs a dot on its corner: only when the list mixes
+ * committed and uncommitted work, since a mark on every row marks nothing.
+ */
+export function statusBadge(change: FileChange, uncommittedDot = false): HTMLElement {
   return h(
     "span",
-    { class: `status-badge status-${change.status}`, title: STATUS_LABEL[change.status] },
+    {
+      class: `status-badge status-${change.status}${uncommittedDot ? " has-uncommitted" : ""}`,
+      title: uncommittedDot ? `${STATUS_LABEL[change.status]} · ${t.notCommitted}` : STATUS_LABEL[change.status],
+    },
     STATUS_LETTER[change.status],
   );
 }
@@ -117,6 +124,8 @@ export class ChangesPanel {
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
   private risk = new RiskIndex();
+  /** True when the shown changes mix committed and uncommitted work. */
+  private showUncommittedDot = false;
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -160,20 +169,20 @@ export class ChangesPanel {
   }
 
   /**
-   * The file's risk score, carrying the findings popover on hover; when the
-   * file has findings but no score (deleted, not analyzed), ▲/✓ takes over so
-   * the popover stays reachable.
+   * The file's risk score when it deserves attention (≥ 33): a weak score on
+   * every row would say nothing. A file with findings but a weak or missing
+   * score shows ▲/✓ instead, so the popover stays reachable.
    */
   private qualityIndicator(path: string): HTMLElement | null {
     const findings = this.findingsByFile.get(path);
     const risk = this.risk.percent(path);
-    if (risk === null && !findings?.length) return null;
+    const level = this.risk.level(risk);
+    if (!level && !findings?.length) return null;
     let indicator: HTMLElement;
-    if (risk !== null) {
-      const level = this.risk.level(risk);
+    if (level) {
       indicator = h(
         "span",
-        { class: `risk-score${level ? ` risk-${level}` : ""}`, title: findings?.length ? undefined : t.riskTitle(risk) },
+        { class: `risk-score risk-${level}`, title: findings?.length ? undefined : t.riskTitle(risk as number) },
         String(risk),
       );
     } else {
@@ -323,6 +332,8 @@ export class ChangesPanel {
       return;
     }
     const changes = data.changes.filter((change) => this.filter === "all" || change.uncommitted);
+    this.showUncommittedDot =
+      changes.some((change) => change.uncommitted) && changes.some((change) => !change.uncommitted);
     if (changes.length === 0) {
       this.list.replaceChildren(
         h(
@@ -337,7 +348,7 @@ export class ChangesPanel {
     if (this.view === "tree") {
       void this.callbacks.getFiles().then((files) => {
         if (token !== this.renderToken) return;
-        this.tree.render(files, data.changes, this.filter === "uncommitted");
+        this.tree.render(files, data.changes, this.filter === "uncommitted", this.showUncommittedDot);
         this.setActive(this.activePath);
       });
       return;
@@ -378,7 +389,7 @@ export class ChangesPanel {
         style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },
-      statusBadge(change),
+      statusBadge(change, this.showUncommittedDot && change.uncommitted),
       h(
         "span",
         { class: "change-name" },
@@ -386,7 +397,6 @@ export class ChangesPanel {
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
-      change.uncommitted ? h("span", { class: "uncommitted-dot", title: t.notCommitted }) : null,
       this.qualityIndicator(change.path),
       lineStats(change),
     );

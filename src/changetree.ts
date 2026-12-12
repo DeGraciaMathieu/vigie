@@ -62,14 +62,17 @@ export class ChangeTree {
   private root = dirNode("");
   private changes = new Map<string, FileChange>();
   private onlyUncommitted = false;
+  /** Dot on folders holding uncommitted work: only when the list mixes both states. */
+  private showUncommittedDot = false;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly changeRow: ChangeRow,
   ) {}
 
-  render(paths: string[], changes: FileChange[], onlyUncommitted: boolean): void {
+  render(paths: string[], changes: FileChange[], onlyUncommitted: boolean, showUncommittedDot = false): void {
     this.onlyUncommitted = onlyUncommitted;
+    this.showUncommittedDot = showUncommittedDot;
     this.changes = new Map(changes.map((change) => [change.path, change]));
     this.root = buildTree(paths, this.changes, (change) => this.isShown(change));
     this.redraw();
@@ -127,7 +130,7 @@ export class ChangeTree {
       { class: "change-dir-row", style: `--depth: ${depth}`, title: node.path, "aria-expanded": String(open) },
       this.chevron(open),
       h("span", { class: "change-name" }, names.join("/")),
-      node.uncommitted ? h("span", { class: "uncommitted-dot", title: t.containsUncommitted }) : null,
+      this.showUncommittedDot && node.uncommitted ? h("span", { class: "uncommitted-dot", title: t.containsUncommitted }) : null,
       isNew ? h("span", { class: "new-dir-tag", title: t.newDirTitle }, t.newDir) : null,
       h(
         "span",
