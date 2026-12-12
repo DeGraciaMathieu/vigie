@@ -324,15 +324,20 @@ pub async fn search_text(
         return Ok(SearchResult { matches: Vec::new(), truncated: false });
     }
     let root = current_root(&state)?;
-    blocking(move || {
-        let needle = if case_sensitive { query.clone() } else { query.to_lowercase() };
+    blocking(move || Ok(search_in(&root, &query, case_sensitive, paths))).await
+}
+
+/// The search itself, kept apart from the Tauri plumbing so the feature is testable.
+fn search_in(root: &Path, query: &str, case_sensitive: bool, paths: Option<Vec<String>>) -> SearchResult {
+    {
+        let needle = if case_sensitive { query.to_string() } else { query.to_lowercase() };
         let needle_length = needle.encode_utf16().count();
         let mut matches = Vec::new();
 
         let files: Box<dyn Iterator<Item = PathBuf>> = match paths {
-            Some(paths) => Box::new(paths.into_iter().filter_map(|path| resolve(&root, &path).ok())),
+            Some(paths) => Box::new(paths.into_iter().filter_map(|path| resolve(root, &path).ok())),
             None => Box::new(
-                walker(&root)
+                walker(root)
                     .build()
                     .filter_map(Result::ok)
                     .filter(is_file)
@@ -351,7 +356,7 @@ pub async fn search_text(
                 continue;
             }
             let text = String::from_utf8_lossy(&bytes);
-            let path = relative_to(&root, &file);
+            let path = relative_to(root, &file);
 
             for (index, line) in text.lines().enumerate() {
                 let haystack = if case_sensitive { line.to_string() } else { line.to_lowercase() };
@@ -365,13 +370,12 @@ pub async fn search_text(
                     preview: preview_around(line, match_char),
                 });
                 if matches.len() >= MAX_SEARCH_RESULTS {
-                    return Ok(SearchResult { matches, truncated: true });
+                    return SearchResult { matches, truncated: true };
                 }
             }
         }
-        Ok(SearchResult { matches, truncated: false })
-    })
-    .await
+        SearchResult { matches, truncated: false }
+    }
 }
 
 #[cfg(test)]
@@ -412,6 +416,51 @@ mod tests {
         assert!(files.contains(&".gitignore".to_string()));
         assert!(!files.iter().any(|file| file.starts_with("vendor/")));
         assert!(!files.iter().any(|file| file.starts_with(".git/")));
+    }
+
+    fn search_sample() -> PathBuf {
+        let root = std::env::temp_dir().join(format!("vigie-search-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::create_dir_all(root.join("vendor")).unwrap();
+        fs::write(root.join(".gitignore"), "vendor/\n").unwrap();
+        fs::write(root.join("app/User.php"), "<?php\nclass User {\n    protected $fillable = ['name'];\n}\n").unwrap();
+        fs::write(root.join("app/Post.php"), "<?php\nclass Post {}\n").unwrap();
+        fs::write(root.join("vendor/Lib.php"), "<?php\nclass Hidden {}\n").unwrap();
+        fs::write(root.join("logo.png"), b"class\0class").unwrap();
+        root.canonicalize().unwrap()
+    }
+
+    /// The ⌘⇧F feature, end to end: what the user types is found where Git
+    /// would look, with its position and a readable preview.
+    #[test]
+    fn searches_the_folder_like_the_user() {
+        let root = search_sample();
+
+        // Case does not matter by default; ignored folders and binary files stay out.
+        let result = search_in(&root, "CLASS", false, None);
+        let paths: Vec<&str> = result.matches.iter().map(|hit| hit.path.as_str()).collect();
+        assert!(paths.contains(&"app/User.php"), "{paths:?}");
+        assert!(paths.contains(&"app/Post.php"));
+        assert!(!paths.iter().any(|path| path.starts_with("vendor/")));
+        assert!(!paths.contains(&"logo.png"));
+        assert!(!result.truncated);
+
+        // A match knows its place and shows it.
+        let user = result.matches.iter().find(|hit| hit.path == "app/User.php").unwrap();
+        assert_eq!((user.line, user.column, user.length), (2, 0, 5));
+        assert!(user.preview.contains("class User"));
+
+        // Match case honours the case.
+        assert!(search_in(&root, "CLASS", true, None).matches.is_empty());
+        assert_eq!(search_in(&root, "fillable", true, None).matches.len(), 1);
+
+        // Restricted to given files, the way "changed only" works.
+        let restricted = search_in(&root, "class", false, Some(vec!["app/Post.php".to_string()]));
+        assert_eq!(restricted.matches.len(), 1);
+        assert_eq!(restricted.matches[0].path, "app/Post.php");
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -540,6 +540,36 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// The two states a folder is opened in most often before a branch exists:
+    /// no Git at all, and a repository with no commit yet.
+    #[test]
+    fn reports_a_plain_folder_and_a_repo_without_commits() {
+        let root = std::env::temp_dir().join(format!("vigie-fresh-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+
+        // Not a repository: said plainly, not an error.
+        let plain = compute_changes(&root, None);
+        assert!(!plain.is_repo);
+        assert!(plain.message.is_some());
+
+        // Fresh repository, nothing committed: the work in progress still shows,
+        // with a message explaining there is no base to compare with.
+        run(&root, &["init", "-q"]);
+        fs::write(root.join("Draft.php"), "<?php\nclass Draft {}\n").unwrap();
+        let fresh = compute_changes(&root, None);
+        assert!(fresh.is_repo);
+        assert!(fresh.message.is_some());
+        assert_eq!(fresh.commits, 0);
+        let draft = fresh.changes.iter().find(|change| change.path == "Draft.php").expect("Draft.php listed");
+        assert_eq!(draft.status, ChangeStatus::Added);
+        assert!(draft.uncommitted);
+        assert_eq!(draft.additions, Some(2));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn counts_lines_like_git() {
         assert_eq!(count_lines(b""), 0);

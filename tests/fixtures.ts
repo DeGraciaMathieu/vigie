@@ -1,0 +1,85 @@
+import type { FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "../src/api";
+
+/** A file as risk_scores returns it: DiscordWebhookChannel on the branch. */
+export function riskScore(overrides: Partial<RiskScore> = {}): RiskScore {
+  return {
+    file: "app/Channels/DiscordWebhookChannel.php",
+    score: 51,
+    hotspot: 1.0,
+    weight: 0.51,
+    onBranch: true,
+    commits: 4,
+    maxCommits: 11,
+    cyclomatic: 40,
+    maxCyclomatic: 40,
+    afferent: 1,
+    maxAfferent: 73,
+    ...overrides,
+  };
+}
+
+/** A new-complex-function finding, as `ast-metrics review` reports it. */
+export function newComplexFunction(subject: string, complexity: number, line: number): ReviewFinding {
+  return {
+    kind: "regression",
+    severity: "medium",
+    rule: "new-complex-function",
+    file: "app/Channels/DiscordWebhookChannel.php",
+    line,
+    subject: `DiscordWebhookChannel::${subject}`,
+    message: `New function with cyclomatic complexity ${complexity} (threshold: 10)`,
+    suggestion: "Extract smaller, well-named functions to reduce decision points",
+    before: 0,
+    after: complexity,
+  };
+}
+
+export function maintainabilityDrop(): ReviewFinding {
+  return {
+    kind: "regression",
+    severity: "high",
+    rule: "maintainability-regression",
+    file: "app/Channels/DiscordWebhookChannel.php",
+    line: null,
+    subject: null,
+    message: "Maintainability index: 96 -> 53 (below 85 is hard to maintain)",
+    suggestion: "Refactor long or deeply nested functions and reduce responsibilities in this file",
+    before: 95.965,
+    after: 52.85,
+  };
+}
+
+export function fileChange(path: string, overrides: Partial<FileChange> = {}): FileChange {
+  return { path, oldPath: null, status: "modified", additions: 10, deletions: 2, uncommitted: false, ...overrides };
+}
+
+export function gitChanges(changes: FileChange[]): GitChanges {
+  return {
+    isRepo: true,
+    message: null,
+    branch: "test/branch",
+    base: "origin/main",
+    mergeBase: "abc123",
+    commits: 1,
+    changes,
+    availableBases: ["origin/main"],
+  };
+}
+
+export function review(regressions: ReviewFinding[], improvements: ReviewFinding[] = []): Review {
+  return {
+    methodologyVersion: "1.1",
+    baseRef: "origin/main",
+    summary: {
+      filesChanged: 1,
+      filesAdded: 0,
+      filesDeleted: 0,
+      high: regressions.filter((finding) => finding.severity === "high").length,
+      medium: regressions.filter((finding) => finding.severity === "medium").length,
+      low: 0,
+      improvements: improvements.length,
+    },
+    regressions,
+    improvements,
+  };
+}
