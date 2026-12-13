@@ -1,4 +1,4 @@
-import type { FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "../src/api";
+import type { DependencyChange, FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "../src/api";
 
 /** A file as risk_scores returns it: DiscordWebhookChannel on the branch. */
 export function riskScore(overrides: Partial<RiskScore> = {}): RiskScore {
@@ -70,6 +70,19 @@ export function gitChanges(changes: FileChange[]): GitChanges {
     commits: 1,
     changes,
     availableBases: ["origin/main"],
+  };
+}
+
+/** A dependency the branch added, as dependency_surface returns it. */
+export function dependencyChange(overrides: Partial<DependencyChange> = {}): DependencyChange {
+  return {
+    manifest: "composer.json",
+    name: "dompdf/dompdf",
+    kind: "added",
+    before: null,
+    after: "^2.0",
+    dev: false,
+    ...overrides,
   };
 }
 

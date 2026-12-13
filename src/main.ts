@@ -1,10 +1,11 @@
 import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, type RiskScore, type WorkspaceInfo } from "./api";
+import { api, type DependencyChange, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
 import { StatsView } from "./stats";
+import { SurfaceView } from "./surface";
 import { FileTree } from "./tree";
 import { CodeViewer, type Location, type Tab } from "./viewer";
 import { QuickOpen } from "./quickopen";
@@ -116,6 +117,20 @@ const sidebar = h(
 const resizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: t.resize });
 
 const tabBar = h("div", { class: "tabbar", role: "tablist" });
+// The branch tab lives beside the file tabs but outside the viewer's tab bar,
+// which the viewer rebuilds as it pleases.
+const branchTabLabel = h("span", { class: "branch-tab-label" });
+const branchTabCount = h("span", { class: "tab-count", hidden: true });
+const branchTabButton = withIcon(
+  h(
+    "button",
+    { class: "branch-tab", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
+    branchTabLabel,
+    branchTabCount,
+  ),
+  icon(ICONS.branch, 13),
+);
+const tabsRow = h("div", { class: "tabs-row" }, branchTabButton, tabBar);
 const breadcrumb = h("div", { class: "breadcrumb" });
 const reloadFileButton = withIcon(
   h("button", { class: "icon-button", title: t.reloadFileTitle, "aria-label": t.reloadFileLabel }),
@@ -144,12 +159,13 @@ const pathBar = h(
 );
 const editorHost = h("div", { class: "editor-host", hidden: true });
 const statsHost = h("div", { class: "stats-view", hidden: true });
+const surfaceHost = h("div", { class: "surface-view", hidden: true });
 const welcome = h("div", { class: "welcome" });
 const statusLeft = h("div", { class: "status-left" });
 const statusRight = h("div", { class: "status-right" });
 const statusBar = h("footer", { class: "statusbar" }, statusLeft, statusRight);
 
-const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, statsHost, welcome, statusBar);
+const main = h("main", { class: "main" }, tabsRow, pathBar, editorHost, statsHost, surfaceHost, welcome, statusBar);
 const app = h(
   "div",
   { class: "app" },
@@ -188,6 +204,10 @@ let changes = new ChangeIndex(null);
 /** Raw scores for the Statistics view; RiskIndex serves the lists and the tree. */
 let riskScores: RiskScore[] = [];
 let statsOpen = false;
+let surfaceOpen = false;
+/** null while the manifests are being read. */
+let surfaceDependencies: DependencyChange[] | null = null;
+let surfaceError: string | undefined;
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -208,6 +228,10 @@ const search = new SearchPanel(
 const statsView = new StatsView(statsHost, {
   onOpen: (path) => void openFile(path),
   onClose: () => closeStats(),
+});
+const surfaceView = new SurfaceView(surfaceHost, {
+  onOpen: (path) => void openFile(path),
+  onClose: () => closeSurface(),
 });
 const changesPanel = new ChangesPanel(changesContainer, {
   onOpen: (path) => openFile(path),
@@ -245,6 +269,7 @@ async function openWorkspace(path: string): Promise<boolean> {
   );
   document.title = `${workspace.name} — Vigie`;
   viewer.closeAll();
+  if (surfaceOpen) closeSurface();
   search.clear();
   changes = new ChangeIndex(null);
   changesPanel.render(changes);
@@ -279,6 +304,7 @@ async function loadChanges(base?: string): Promise<void> {
   renderStatus(currentTab);
   void loadReview();
   void loadRisk();
+  void loadSurface();
 }
 
 /** Discards a review that finishes after a newer one started (or another folder opened). */
@@ -296,6 +322,39 @@ async function loadReview(): Promise<void> {
   } catch (error) {
     if (token === reviewToken) changesPanel.setReview(null, String(error));
   }
+}
+
+let surfaceToken = 0;
+
+/** What the branch changes for the rest of the project: the manifests' dependencies. */
+async function loadSurface(): Promise<void> {
+  const token = ++surfaceToken;
+  surfaceDependencies = null;
+  surfaceError = undefined;
+  const data = changes.data;
+  const visible = Boolean(data?.isRepo && data.branch);
+  branchTabButton.hidden = !visible;
+  branchTabLabel.textContent = data?.branch ?? "";
+  branchTabCount.hidden = true;
+  if (!visible && surfaceOpen) closeSurface();
+  if (surfaceOpen) renderSurface();
+  if (!visible || !data?.mergeBase) {
+    surfaceDependencies = [];
+    if (surfaceOpen) renderSurface();
+    return;
+  }
+  try {
+    const dependencies = await api.dependencySurface();
+    if (token !== surfaceToken) return;
+    surfaceDependencies = dependencies;
+  } catch (error) {
+    if (token !== surfaceToken) return;
+    surfaceDependencies = [];
+    surfaceError = String(error);
+  }
+  branchTabCount.hidden = surfaceDependencies.length === 0;
+  branchTabCount.textContent = String(surfaceDependencies.length);
+  if (surfaceOpen) renderSurface();
 }
 
 let riskToken = 0;
@@ -378,6 +437,7 @@ function renderStats(): void {
 
 /** The Statistics view takes the whole main area, like the welcome screen. */
 function openStats(): void {
+  hideSurface();
   statsOpen = true;
   statsButton.setAttribute("aria-pressed", "true");
   renderStats();
@@ -391,6 +451,39 @@ function closeStats(): void {
   statsOpen = false;
   statsButton.setAttribute("aria-pressed", "false");
   statsHost.hidden = true;
+  renderActive(currentTab);
+}
+
+// ---------------------------------------------------------------- surface
+
+function renderSurface(): void {
+  surfaceView.render(changes, surfaceDependencies, surfaceError);
+}
+
+/** The branch surface takes the whole main area, like the statistics. */
+function openSurface(): void {
+  statsOpen = false;
+  statsButton.setAttribute("aria-pressed", "false");
+  statsHost.hidden = true;
+  surfaceOpen = true;
+  branchTabButton.classList.add("active");
+  branchTabButton.setAttribute("aria-pressed", "true");
+  renderSurface();
+  surfaceHost.hidden = false;
+  editorHost.hidden = true;
+  pathBar.hidden = true;
+  welcome.hidden = true;
+}
+
+function hideSurface(): void {
+  surfaceOpen = false;
+  branchTabButton.classList.remove("active");
+  branchTabButton.setAttribute("aria-pressed", "false");
+  surfaceHost.hidden = true;
+}
+
+function closeSurface(): void {
+  hideSurface();
   renderActive(currentTab);
 }
 
@@ -412,13 +505,14 @@ function showPanel(panel: Panel): void {
 // ---------------------------------------------------------------- rendering
 
 function renderActive(tab: Tab | null): void {
-  // Opening a file leaves the statistics; without one they keep the main area.
+  // Opening a file leaves the statistics or the surface; without one they keep the main area.
   if (statsOpen && tab) {
     statsOpen = false;
     statsButton.setAttribute("aria-pressed", "false");
     statsHost.hidden = true;
   }
-  if (statsOpen) return;
+  if (surfaceOpen && tab) hideSurface();
+  if (statsOpen || surfaceOpen) return;
   const hasTab = tab !== null;
   editorHost.hidden = !hasTab;
   pathBar.hidden = !hasTab;
@@ -660,6 +754,10 @@ statsButton.addEventListener("click", () => {
   if (!workspace) return;
   if (statsOpen) closeStats();
   else openStats();
+});
+branchTabButton.addEventListener("click", () => {
+  if (surfaceOpen) closeSurface();
+  else openSurface();
 });
 filesTabButton.addEventListener("click", () => showPanel("files"));
 changesTabButton.addEventListener("click", () => showPanel("changes"));

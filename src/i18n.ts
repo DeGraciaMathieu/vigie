@@ -150,6 +150,23 @@ const fr = {
       : "aucun couplage mesuré dans le projet, rien n'est pondéré.",
   qualityNewComplexGroup: (count: number, threshold: string | null) =>
     `${s(count, "nouvelle fonction dépasse", "nouvelles fonctions dépassent")} le seuil de complexité cyclomatique${threshold ? ` (${threshold})` : ""}`,
+  // branch surface
+  surfaceTabTitle: "Surface de la branche : ce qu'elle change pour le reste du projet",
+  surfaceTitle: "Surface de la branche",
+  surfaceClose: "Fermer la surface",
+  surfaceSummary: (base: string | null) =>
+    `Ce que la branche change pour le reste du projet, comparé à ${base ?? "la base"}.`,
+  surfaceDependencies: "Dépendances",
+  surfacePending: "Lecture des manifestes…",
+  surfaceEmpty: "Aucun changement de dépendance sur cette branche.",
+  surfaceError: (error: unknown) => `Surface indisponible : ${error}`,
+  surfaceScope:
+    "Couvert pour l'instant : les dépendances déclarées dans composer.json, package.json, Cargo.toml, go.mod et pyproject.toml.",
+  surfaceOpenManifest: (path: string) => `Ouvrir ${path}`,
+  depAdded: "nouvelle",
+  depRemoved: "retirée",
+  depUpdated: "version",
+  depDev: "dev",
   // statistics view
   statsTab: "Statistiques",
   statsTitle: "Statistiques de la branche",
@@ -322,6 +339,21 @@ const en: typeof fr = {
       : "no measured coupling in this project, so nothing is discounted.",
   qualityNewComplexGroup: (count, threshold) =>
     `${s(count, "new function", "new functions")} passed the cyclomatic complexity threshold${threshold ? ` (${threshold})` : ""}`,
+  surfaceTabTitle: "Branch surface: what it changes for the rest of the project",
+  surfaceTitle: "Branch surface",
+  surfaceClose: "Close the surface",
+  surfaceSummary: (base) => `What the branch changes for the rest of the project, compared to ${base ?? "the base"}.`,
+  surfaceDependencies: "Dependencies",
+  surfacePending: "Reading the manifests…",
+  surfaceEmpty: "No dependency changes on this branch.",
+  surfaceError: (error) => `Surface unavailable: ${error}`,
+  surfaceScope:
+    "Covered so far: the dependencies declared in composer.json, package.json, Cargo.toml, go.mod and pyproject.toml.",
+  surfaceOpenManifest: (path) => `Open ${path}`,
+  depAdded: "new",
+  depRemoved: "removed",
+  depUpdated: "version",
+  depDev: "dev",
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
   statsClose: "Close the statistics",

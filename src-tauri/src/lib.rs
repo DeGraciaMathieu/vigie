@@ -1,6 +1,7 @@
 mod git;
 mod i18n;
 mod metrics;
+mod surface;
 mod workspace;
 
 use workspace::AppState;
@@ -23,6 +24,7 @@ pub fn run() {
             git::base_file,
             metrics::code_review,
             metrics::risk_scores,
+            surface::dependency_surface,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Vigie");
