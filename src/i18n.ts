@@ -174,6 +174,8 @@ const fr = {
   surfaceScope:
     "Contrats : les déclarations publiques des fichiers PHP, TypeScript/JavaScript, Python, Rust et Go modifiés, comparées telles qu'écrites, jamais résolues. Dépendances : composer.json, package.json, Cargo.toml, go.mod et pyproject.toml.",
   surfaceOpenManifest: (path: string) => `Ouvrir ${path}`,
+  surfaceSection: "Vue de branche",
+  surfaceDetailsOption: "Contrats et dépendances",
   depAdded: "nouvelle",
   depRemoved: "retirée",
   depUpdated: "version",
@@ -483,6 +485,8 @@ const en: typeof fr = {
   surfaceScope:
     "Contracts: the public declarations of the changed PHP, TypeScript/JavaScript, Python, Rust and Go files, compared as written, never resolved. Dependencies: composer.json, package.json, Cargo.toml, go.mod and pyproject.toml.",
   surfaceOpenManifest: (path) => `Open ${path}`,
+  surfaceSection: "Branch view",
+  surfaceDetailsOption: "Contracts and dependencies",
   depAdded: "new",
   depRemoved: "removed",
   depUpdated: "version",

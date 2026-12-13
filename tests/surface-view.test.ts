@@ -16,6 +16,7 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   dependencies: [],
   contracts: contractAnalysis([]),
   scores: [],
+  details: true,
   ...surface,
 });
 
@@ -285,7 +286,7 @@ it("a dependency row opens its manifest, without a line", () => {
 // ---------------------------------------------------------------- states
 
 it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null, scores: null }).container;
+  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true }).container;
   const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
   expect(messages[0]).toContain("computing");
   expect(messages[1]).toContain("declarations");
@@ -295,7 +296,22 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [] }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
+});
+
+it("without the details flag, the branch view is the bulletin alone", () => {
+  const { container } = renderView(
+    loaded({
+      details: false,
+      scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })],
+      contracts: contractAnalysis([contractChange()]),
+      dependencies: [dependencyChange()],
+    }),
+  );
+  expect(container.querySelector(".bulletin-phrase")).not.toBeNull();
+  expect(container.querySelectorAll(".surface-card").length).toBe(1);
+  expect(container.textContent).not.toContain("Contracts");
+  expect(container.querySelector(".surface-scope")).toBeNull();
 });

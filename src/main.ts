@@ -17,6 +17,7 @@ const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
 const THEME_KEY = "vigie.theme";
 const ORIGINAL_KEY = "vigie.showOriginal";
+const SURFACE_DETAILS_KEY = "vigie.surfaceDetails";
 const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
 // ---------------------------------------------------------------- layout
@@ -69,6 +70,11 @@ const languageButtons: Record<Language, HTMLButtonElement> = {
   en: h("button", { class: "settings-option", role: "menuitemradio", lang: "en" }, "English"),
   fr: h("button", { class: "settings-option", role: "menuitemradio", lang: "fr" }, "Français"),
 };
+const surfaceDetailsButton = h(
+  "button",
+  { class: "settings-option", role: "menuitemcheckbox" },
+  t.surfaceDetailsOption,
+);
 const settingsMenu = h(
   "div",
   { class: "settings-menu", role: "menu", hidden: true },
@@ -78,6 +84,8 @@ const settingsMenu = h(
   h("div", { class: "settings-label" }, t.languageLabel),
   languageButtons.en,
   languageButtons.fr,
+  h("div", { class: "settings-label" }, t.surfaceSection),
+  surfaceDetailsButton,
 );
 const settings = h("div", { class: "settings" }, settingsButton, settingsMenu);
 
@@ -216,6 +224,14 @@ let surfaceContractsError: string | undefined;
 let surfaceDependents: Map<string, number> | null = null;
 /** The scores behind the surface's bulletin; null while they compute. */
 let surfaceScores: RiskScore[] | null = null;
+/** The settings flag: contracts and dependencies under the bulletin (off by default). */
+let surfaceDetails = ((): boolean => {
+  try {
+    return localStorage.getItem(SURFACE_DETAILS_KEY) === "true";
+  } catch {
+    return false;
+  }
+})();
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -517,6 +533,7 @@ function renderSurface(): void {
     contractError: surfaceContractsError,
     dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
     scores: surfaceScores,
+    details: surfaceDetails,
   });
 }
 
@@ -852,6 +869,16 @@ themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
 languageButtons.en.addEventListener("click", () => chooseLanguage("en"));
 languageButtons.fr.addEventListener("click", () => chooseLanguage("fr"));
+surfaceDetailsButton.addEventListener("click", () => {
+  surfaceDetails = !surfaceDetails;
+  surfaceDetailsButton.setAttribute("aria-checked", String(surfaceDetails));
+  try {
+    localStorage.setItem(SURFACE_DETAILS_KEY, String(surfaceDetails));
+  } catch {
+    // storage unavailable: the choice only lasts for this session
+  }
+  if (surfaceOpen) renderSurface();
+});
 // Coming back to Vigie rereads Git and the displayed file: the agent may have run in the meantime.
 let refreshing = false;
 void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -917,6 +944,7 @@ resizer.addEventListener("pointerdown", (event) => {
 applyTheme(loadTheme());
 document.documentElement.lang = language;
 for (const [name, button] of Object.entries(languageButtons)) button.setAttribute("aria-checked", String(name === language));
+surfaceDetailsButton.setAttribute("aria-checked", String(surfaceDetails));
 try {
   setShowOriginal(localStorage.getItem(ORIGINAL_KEY) === "true");
 } catch {

@@ -33,6 +33,8 @@ export interface SurfaceData {
   dependents?: (path: string) => number | null;
   /** The project's risk scores, for the bulletin; null while they compute. */
   scores: RiskScore[] | null;
+  /** The settings flag: contracts and dependencies shown under the bulletin. */
+  details: boolean;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -124,19 +126,25 @@ export class SurfaceView {
         h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
         this.bulletinCard(surface.scores),
-        h(
-          "section",
-          { class: "surface-card" },
-          h("h3", {}, t.surfaceContracts),
-          ...this.contractRows(surface.contracts, surface.dependents, surface.contractError),
-        ),
-        h(
-          "section",
-          { class: "surface-card" },
-          h("h3", {}, t.surfaceDependencies),
-          ...this.dependencyRows(surface.dependencies, surface.dependencyError),
-        ),
-        h("p", { class: "surface-scope" }, t.surfaceScope),
+        // The analysis always runs (the sidebar dots and the tab count live on
+        // it); the settings flag only decides whether the cards are displayed.
+        surface.details
+          ? h(
+              "section",
+              { class: "surface-card" },
+              h("h3", {}, t.surfaceContracts),
+              ...this.contractRows(surface.contracts, surface.dependents, surface.contractError),
+            )
+          : null,
+        surface.details
+          ? h(
+              "section",
+              { class: "surface-card" },
+              h("h3", {}, t.surfaceDependencies),
+              ...this.dependencyRows(surface.dependencies, surface.dependencyError),
+            )
+          : null,
+        surface.details ? h("p", { class: "surface-scope" }, t.surfaceScope) : null,
       ),
     );
   }
