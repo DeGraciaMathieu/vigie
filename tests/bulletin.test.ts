@@ -61,7 +61,7 @@ it("the sentences carry their files, riskiest first, for the click and the unfol
 it("an entirely calm branch is one sentence, and that is information", () => {
   const calm = branch.slice(-1).map((score) => ({ ...score, file: "src/quiet.ts" }));
   const phrases = buildBulletin(calm);
-  expect(phrases.map(phraseText)).toEqual(["The branch's 1 files are calm: nothing crosses the thresholds."]);
+  expect(phrases.map(phraseText)).toEqual(["The branch's only file is calm: nothing crosses the thresholds."]);
 });
 
 it("a lone fragile file speaks alone, with the spread nuance when it is coupled", () => {
@@ -122,4 +122,38 @@ it("a dev or version-only dependency move does not light the beacon", () => {
     null,
   )!;
   expect(beacon.state).toBe("ok");
+});
+
+it("the beacon carries its culprits, widest reach first", () => {
+  const beacon = branchBeacon(
+    branch,
+    contractAnalysis([
+      contractChange({ name: "Leaf::a", file: "app/Leaf.php", cause: "removed" }),
+      contractChange({ name: "Invoice::total", file: "app/Models/Invoice.php", cause: "type" }),
+    ]),
+    [],
+    null,
+    (path) => (path === "app/Models/Invoice.php" ? 9 : 0),
+  )!;
+  expect(beacon.culprits.map((culprit) => [culprit.name, culprit.cause, culprit.dependents])).toEqual([
+    ["Invoice::total", "type", 9],
+    ["Leaf::a", "removed", 0],
+  ]);
+});
+
+it("an amber beacon names the changed defaults only; a green one names nobody", () => {
+  const watch = branchBeacon(
+    branch,
+    contractAnalysis([contractChange({ kind: "default", name: "Money::format", cause: "default" })]),
+    [],
+    null,
+  )!;
+  expect(watch.culprits.map((culprit) => culprit.name)).toEqual(["Money::format"]);
+  const ok = branchBeacon(branch.slice(-1), contractAnalysis([]), [], null)!;
+  expect(ok.culprits).toEqual([]);
+});
+
+it("a lone calm file is said in the singular", () => {
+  const phrases = buildBulletin([branch[0], branch[branch.length - 1]]);
+  expect(phraseText(phrases[phrases.length - 1])).toBe("The other file is calm: nothing crosses the thresholds.");
 });

@@ -17,7 +17,7 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   contracts: contractAnalysis([]),
   scores: [],
   details: true,
-  beacon: { state: "ok", reason: "nothing the instruments see." },
+  beacon: { state: "ok", reason: "nothing the instruments see.", culprits: [] },
   ...surface,
 });
 
@@ -297,7 +297,7 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, beacon: { state: "ok", reason: "." } }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, beacon: { state: "ok", reason: ".", culprits: [] } }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });
@@ -319,7 +319,7 @@ it("without the details flag, the branch view is the bulletin alone", () => {
 
 it("the beacon opens the page: a color, a word, the reason — and an honest pending state", () => {
   const broken = renderView(
-    loaded({ beacon: { state: "break", reason: "2 breaking contracts — 9 dependent files to check." } }),
+    loaded({ beacon: { state: "break", reason: "2 breaking contracts — 9 dependent files to check.", culprits: [] } }),
   ).container;
   const beacon = broken.querySelector<HTMLElement>(".surface-beacon")!;
   expect(beacon.className).toContain("beacon-break");
@@ -329,4 +329,38 @@ it("the beacon opens the page: a color, a word, the reason — and an honest pen
   const pending = renderView(loaded({ beacon: null })).container;
   expect(pending.querySelector(".surface-beacon")!.className).toContain("beacon-pending");
   expect(pending.querySelector(".beacon-word")!.textContent).toBe("Still reading");
+});
+
+it("the beacon names its culprits, three at most before unfolding, each one opening its declaration", () => {
+  const culprit = (name: string, dependents: number, line: number | null = 10) => ({
+    name,
+    file: `app/${name.split("::")[0]}.php`,
+    line,
+    cause: "type" as const,
+    dependents,
+  });
+  const { container, opened } = renderView(
+    loaded({
+      beacon: {
+        state: "break",
+        reason: "4 breaking contracts.",
+        culprits: [culprit("Invoice::total", 9, 48), culprit("Repo::findPaid", 5), culprit("Pdf::compile", 2, null), culprit("Topic::lock", 1)],
+      },
+    }),
+  );
+  const names = () => [...container.querySelectorAll(".beacon-culprit-name")].map((node) => node.textContent);
+  expect(names()).toEqual(["Invoice::total", "Repo::findPaid", "Pdf::compile"]);
+  const first = container.querySelector<HTMLElement>(".beacon-culprit")!;
+  expect(first.textContent).toContain("type changed");
+  expect(first.textContent).toContain("9 dependents");
+  first.click();
+  expect(opened).toEqual([["app/Invoice.php", 48]]);
+
+  const more = container.querySelector<HTMLElement>(".beacon-more")!;
+  expect(more.textContent).toBe("and 1 more");
+  more.click();
+  expect(names()).toHaveLength(4);
+  // A removed declaration opens its file without a line.
+  container.querySelectorAll<HTMLElement>(".beacon-culprit")[2].click();
+  expect(opened[1]).toEqual(["app/Pdf.php", undefined]);
 });

@@ -1,5 +1,5 @@
 import type { DependencyChange, RiskScore } from "./api";
-import { buildBulletin, phraseText, type Beacon } from "./bulletin";
+import { buildBulletin, phraseText, type Beacon, type Culprit } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
@@ -99,6 +99,9 @@ function stripName(signature: string, qualified: string): string {
   return signature.replace(`${shortName(qualified)}(`, "(");
 }
 
+/** How many culprits the beacon names before "and N more". */
+const CULPRITS_SHOWN = 3;
+
 /** Folded by default: a protected widening is the subclasses' business only. */
 const foldable = (contract: ContractChange) => contract.kind === "widened" && contract.inherited;
 
@@ -110,6 +113,8 @@ export class SurfaceView {
   private showInherited = false;
   private readonly openGroups = new Set<string>();
   private readonly openPhrases = new Set<string>();
+  /** The beacon names its first culprits; the rest unfold on demand. */
+  private culpritsUnfolded = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -169,11 +174,43 @@ export class SurfaceView {
       h("span", { class: "beacon-lamp", "aria-hidden": "true" }),
       h(
         "div",
-        {},
+        { class: "beacon-body" },
         h("div", { class: "beacon-word" }, beacon ? WORDS[beacon.state]() : t.beaconPendingWord),
         h("div", { class: "beacon-why" }, beacon?.reason ?? t.beaconPending),
+        ...this.culpritRows(beacon?.culprits ?? []),
       ),
     );
+  }
+
+  /** Where it happens: the declarations behind the verdict, each one a click away. */
+  private culpritRows(culprits: Culprit[]): HTMLElement[] {
+    if (culprits.length === 0) return [];
+    const shown = this.culpritsUnfolded ? culprits : culprits.slice(0, CULPRITS_SHOWN);
+    const list = h(
+      "ul",
+      { class: "beacon-culprits" },
+      ...shown.map((culprit) => {
+        const row = h(
+          "button",
+          { class: "beacon-culprit", title: t.beaconOpen(culprit.file, culprit.line) },
+          h("span", { class: "beacon-culprit-name" }, culprit.name),
+          culprit.cause ? h("span", { class: "beacon-culprit-cause" }, t.cause[culprit.cause]) : null,
+          culprit.dependents !== null && culprit.dependents > 0
+            ? h("span", { class: "beacon-culprit-reach" }, t.dependentsCount(culprit.dependents))
+            : null,
+        );
+        row.addEventListener("click", () => this.callbacks.onOpen(culprit.file, culprit.line ?? undefined));
+        return h("li", {}, row);
+      }),
+    );
+    const rest = culprits.length - CULPRITS_SHOWN;
+    if (rest <= 0) return [list];
+    const more = h("button", { class: "beacon-more" }, this.culpritsUnfolded ? t.beaconFold : t.beaconMore(rest));
+    more.addEventListener("click", () => {
+      this.culpritsUnfolded = !this.culpritsUnfolded;
+      this.renderWith();
+    });
+    return [list, more];
   }
 
   // ---------------------------------------------------------------- bulletin

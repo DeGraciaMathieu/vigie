@@ -5,7 +5,7 @@ import { api, type DependencyChange, type Review, type RiskScore, type Workspace
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
 import { branchBeacon, type Beacon } from "./bulletin";
-import { analyzeContracts, surfaceMarks, type ContractAnalysis } from "./declarations";
+import { analyzeContracts, type ContractAnalysis } from "./declarations";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
 import { FileTree } from "./tree";
@@ -379,7 +379,6 @@ async function loadSurface(): Promise<void> {
   surfaceError = undefined;
   surfaceContracts = null;
   surfaceContractsError = undefined;
-  changesPanel.setSurface(new Map());
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
   bulletinButton.hidden = !visible;
@@ -415,7 +414,6 @@ async function loadSurface(): Promise<void> {
     (analysis) => {
       if (token !== surfaceToken) return;
       surfaceContracts = analysis;
-      changesPanel.setSurface(surfaceMarks(analysis.contracts));
       refresh();
     },
     (error) => {

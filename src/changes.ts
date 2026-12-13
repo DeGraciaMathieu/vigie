@@ -18,18 +18,11 @@ export const STATUS_LABEL: Record<ChangeStatus, string> = {
   renamed: t.statusRenamed,
 };
 
-/**
- * A / M / D / R badge, shared by the list, the tree and ⌘P.
- * `uncommittedDot` hangs a dot on its corner: only when the list mixes
- * committed and uncommitted work, since a mark on every row marks nothing.
- */
-export function statusBadge(change: FileChange, uncommittedDot = false): HTMLElement {
+/** A / M / D / R badge, shared by the list, the tree and ⌘P. */
+export function statusBadge(change: FileChange): HTMLElement {
   return h(
     "span",
-    {
-      class: `status-badge status-${change.status}${uncommittedDot ? " has-uncommitted" : ""}`,
-      title: uncommittedDot ? `${STATUS_LABEL[change.status]} · ${t.notCommitted}` : STATUS_LABEL[change.status],
-    },
+    { class: `status-badge status-${change.status}`, title: STATUS_LABEL[change.status] },
     STATUS_LETTER[change.status],
   );
 }
@@ -129,10 +122,6 @@ export class ChangesPanel {
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
   private risk = new RiskIndex();
-  /** Files whose contract the branch breaks (red dot) or whose default moved (amber). */
-  private surfaceMarks = new Map<string, "broken" | "default">();
-  /** True when the shown changes mix committed and uncommitted work. */
-  private showUncommittedDot = false;
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -166,12 +155,6 @@ export class ChangesPanel {
   setRisk(risk: RiskIndex): void {
     this.risk = risk;
     this.renderHeader();
-    this.renderList();
-  }
-
-  /** The surface's echo: a dot on the files whose contract the branch touches. */
-  setSurface(marks: Map<string, "broken" | "default">): void {
-    this.surfaceMarks = marks;
     this.renderList();
   }
 
@@ -343,8 +326,6 @@ export class ChangesPanel {
       return;
     }
     const changes = data.changes.filter((change) => this.filter === "all" || change.uncommitted);
-    this.showUncommittedDot =
-      changes.some((change) => change.uncommitted) && changes.some((change) => !change.uncommitted);
     if (changes.length === 0) {
       this.list.replaceChildren(
         h(
@@ -359,7 +340,7 @@ export class ChangesPanel {
     if (this.view === "tree") {
       void this.callbacks.getFiles().then((files) => {
         if (token !== this.renderToken) return;
-        this.tree.render(files, data.changes, this.filter === "uncommitted", this.showUncommittedDot);
+        this.tree.render(files, data.changes, this.filter === "uncommitted");
         this.setActive(this.activePath);
       });
       return;
@@ -399,7 +380,7 @@ export class ChangesPanel {
         style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },
-      statusBadge(change, this.showUncommittedDot && change.uncommitted),
+      statusBadge(change),
       h(
         "span",
         { class: "change-name" },
@@ -407,19 +388,11 @@ export class ChangesPanel {
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
-      this.surfaceDot(change.path),
       this.qualityIndicator(change.path),
       lineStats(change),
     );
     row.dataset.path = change.path;
     row.addEventListener("click", () => this.callbacks.onOpen(change.path));
     return row;
-  }
-
-  private surfaceDot(path: string): HTMLElement | null {
-    const mark = this.surfaceMarks.get(path);
-    if (!mark) return null;
-    const label = mark === "broken" ? t.markBrokenTitle : t.markDefaultTitle;
-    return h("span", { class: `surface-dot surface-dot-${mark}`, title: label }, h("span", { class: "sr-only" }, label));
   }
 }
