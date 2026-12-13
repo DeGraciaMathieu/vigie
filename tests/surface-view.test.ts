@@ -7,7 +7,7 @@ import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex } from "../src/changes";
 import type { BranchEvent } from "../src/signal";
 import { SurfaceView, type SurfaceData } from "../src/surface";
-import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, maintainabilityDrop, review, riskScore } from "./fixtures";
+import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, riskScore } from "./fixtures";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -19,7 +19,6 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   scores: [],
   details: true,
   signal: { level: "none", reason: [{ text: "nothing the instruments see." }], events: [] },
-  review: null,
   ...surface,
 });
 
@@ -291,7 +290,7 @@ it("a dependency row opens its manifest, without a line", () => {
 // ---------------------------------------------------------------- states
 
 it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, signal: null, review: null }).container;
+  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, signal: null }).container;
   const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
   expect(messages[0]).toContain("computing");
   expect(messages[1]).toContain("declarations");
@@ -301,7 +300,7 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, signal: { level: "none", reason: [], events: [] }, review: null }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, signal: { level: "none", reason: [], events: [] } }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });
@@ -399,39 +398,19 @@ it("no event, said plainly", () => {
   expect(container.querySelector(".events-card")!.textContent).toContain("No event.");
 });
 
-it("the terrain holds the grains and the bulletin; a sentence the branch acted on carries its event", () => {
-  const { container, opened } = renderView(
+it("the terrain holds the bulletin; a sentence the branch acted on carries its event", () => {
+  const { container } = renderView(
     loaded({
       scores: [
         riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, hotspot: 1, maintainability: 53 }),
-        riskScore({ file: "app/Models/User.php", onBranch: true, maintainability: 81 }),
         riskScore({ file: "app/Console/Kernel.php", onBranch: true, maintainability: 105 }),
-        riskScore({ file: "app/Context.php", onBranch: false, maintainability: 20 }),
       ],
-      review: review([maintainabilityDrop()]),
       signal: { level: "strong", reason: [], events: [event()] },
     }),
   );
   const terrain = container.querySelector<HTMLElement>(".terrain-card")!;
-  const landscape = terrain.querySelector<HTMLElement>(".mi-landscape")!;
-  expect(landscape.querySelector(".mi-legend")!.textContent).toBe("1 healthy · 1 fair · 1 fragile");
-  const grains = [...landscape.querySelectorAll<HTMLElement>(".mi-grain")];
-  expect(grains.map((grain) => grain.className)).toEqual([
-    "mi-grain mi-fragile dropped",
-    "mi-grain mi-correct",
-    "mi-grain mi-sain",
-  ]);
-  expect(grains[0].title).toContain("96 before the branch");
-  grains[0].click();
-  expect(opened).toEqual([["app/Channels/DiscordWebhookChannel.php", undefined]]);
-
+  expect(terrain.querySelector(".mi-grain, .mi-landscape")).toBeNull();
   const phrase = terrain.querySelector<HTMLElement>(".bulletin-phrase")!;
   expect(phrase.textContent).toContain("DiscordWebhookChannel.php concentrates the branch's risk");
   expect(phrase.querySelector(".event-tag")!.textContent).toBe("drop");
-});
-
-it("no maintainability landscape while the scores compute, or when nothing is scored", () => {
-  expect(renderView(loaded({ scores: null })).container.querySelector(".mi-landscape")).toBeNull();
-  const unscored = renderView(loaded({ scores: [riskScore({ onBranch: true, maintainability: null })] })).container;
-  expect(unscored.querySelector(".mi-landscape")).toBeNull();
 });

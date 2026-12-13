@@ -1,5 +1,5 @@
-import type { DependencyChange, Review, RiskScore } from "./api";
-import { BANDS, branchMaintainability, buildBulletin, phraseText } from "./bulletin";
+import type { DependencyChange, RiskScore } from "./api";
+import { buildBulletin, phraseText } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
@@ -42,8 +42,6 @@ export interface SurfaceData {
   details: boolean;
   /** The synthesis of events and terrain; null while the instruments still read. */
   signal: Signal | null;
-  /** ast-metrics' review, for the maintainability card's movement sentence. */
-  review: Review | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -141,7 +139,7 @@ export class SurfaceView {
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
         this.signalCard(surface.signal),
         this.eventsCard(surface.signal),
-        this.terrainCard(surface.scores, surface.review, surface.signal),
+        this.terrainCard(surface.scores, surface.signal),
         // The analysis always runs (the sidebar dots and the tab count live on
         // it); the settings flag only decides whether the cards are displayed.
         surface.details
@@ -254,44 +252,16 @@ export class SurfaceView {
 
   // ---------------------------------------------------------------- terrain
 
-  /** Where is the danger? The maintainability grains, then the bulletin's sentences. */
-  private terrainCard(scores: RiskScore[] | null, review: Review | null, signal: Signal | null): HTMLElement {
+  /** Where is the danger? The bulletin's sentences. */
+  private terrainCard(scores: RiskScore[] | null, signal: Signal | null): HTMLElement {
     const numbers = h("button", { class: "stats-toggle" }, t.bulletinToggleNumbers);
     numbers.addEventListener("click", () => this.callbacks.onNumbers());
     return h(
       "section",
       { class: "surface-card terrain-card" },
       this.blockHead(t.terrainTitle, t.terrainSubtitle, numbers),
-      this.maintainabilityLandscape(scores, review),
       ...this.bulletinRows(scores, eventsByFile(signal)),
     );
-  }
-
-  /** The landscape: one grain per scored file, worst first, and the counts on the same line. */
-  private maintainabilityLandscape(scores: RiskScore[] | null, review: Review | null): HTMLElement | null {
-    if (scores === null) return null;
-    const landscape = branchMaintainability(scores.filter((score) => score.onBranch), review);
-    if (landscape === null) return null;
-
-    const grains = h("div", { class: "mi-grains", role: "group", "aria-label": t.miTitle });
-    landscape.grains.forEach((grain, index) => {
-      if (index > 0 && landscape.grains[index - 1].band !== grain.band) grains.append(h("span", { class: "mi-grain-gap" }));
-      const label = t.miGrain(grain.file, grain.mi, grain.before);
-      const button = h("button", {
-        class: `mi-grain mi-${grain.band}${grain.before !== null ? " dropped" : ""}`,
-        title: label,
-        "aria-label": label,
-      });
-      button.addEventListener("click", () => this.callbacks.onOpen(grain.file));
-      grains.append(button);
-    });
-    // Best band first in words: the legend reads like a sentence, the grains like a scale.
-    const legend = [...BANDS]
-      .reverse()
-      .filter((band) => landscape.counts[band] > 0)
-      .map((band) => t.miBand[band](landscape.counts[band]))
-      .join(" · ");
-    return h("div", { class: "mi-landscape" }, grains, h("span", { class: "mi-legend" }, legend));
   }
 
   private bulletinRows(scores: RiskScore[] | null, events: Map<string, BranchEvent>): HTMLElement[] {

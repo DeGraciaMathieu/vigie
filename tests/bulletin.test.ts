@@ -1,12 +1,12 @@
 /**
  * The branch bulletin: the Statistics table said as sentences — deterministic
  * silhouettes, one color per sentence, and the counted rest that licenses not
- * reading further; and the maintainability grains of the terrain.
+ * reading further.
  * Templates run in English here (the test locale).
  */
 import { expect, it } from "vitest";
-import { bandOf, branchMaintainability, buildBulletin, phraseText } from "../src/bulletin";
-import { maintainabilityDrop, review, riskScore } from "./fixtures";
+import { buildBulletin, phraseText } from "../src/bulletin";
+import { riskScore } from "./fixtures";
 
 const branch = [
   riskScore({ file: "app/Channels/DiscordWebhookChannel.php", score: 51, hotspot: 1, cyclomatic: 40, maxCyclomatic: 40, lloc: 60, maintainability: 53, afferent: 1, maxAfferent: 50 }),
@@ -21,14 +21,12 @@ const branch = [
 ];
 
 
-it("tells the real branch in four sentences, heaviest first", () => {
+it("tells the real branch's dangers in three sentences, heaviest first", () => {
   const texts = buildBulletin(branch).map(phraseText);
   expect(texts).toEqual([
     "DiscordWebhookChannel.php concentrates the branch's risk: 40 execution paths in 60 logical lines, but a single file depends on it.",
     "User.php and Post.php are the project's pivots: 50 and 32 files depend on them, and whatever the branch changes there spreads.",
     "ReactionType.php is tiny, yet 4 files depend on it: a contract, not code.",
-    // The fragile ones are no longer the bulletin's business: the grains show them.
-    "Nothing more to say about the 5 other files.",
   ]);
 });
 
@@ -36,19 +34,19 @@ it("colors one fact per sentence, and anchors each with its top risk", () => {
   const phrases = buildBulletin(branch);
   const hues = (index: number) =>
     phrases[index].spans.filter((span) => span.tone && span.tone !== "file").map((span) => span.tone);
-  expect([0, 1, 2, 3].map(hues)).toEqual([["hot"], ["dep"], ["pact"], []]);
+  expect([0, 1, 2].map(hues)).toEqual([["hot"], ["dep"], ["pact"]]);
   expect(phrases.map((phrase) => [phrase.pill, phrase.pillLevel])).toEqual([
     ["51", "medium"],
     ["46", "medium"],
     ["16", "low"],
-    ["≤12", "low"],
   ]);
 });
 
 it("the sentences carry their files, riskiest first, for the click and the unfolding", () => {
   const phrases = buildBulletin(branch);
   expect(phrases[1].files.map((score) => score.file)).toEqual(["app/Models/User.php", "app/Models/Post.php"]);
-  expect(phrases[3].files).toHaveLength(5);
+  // The unremarkable files are left out of the terrain altogether.
+  expect(phrases.flatMap((phrase) => phrase.files)).toHaveLength(4);
 });
 
 it("a lone pivot depends on it, not on them", () => {
@@ -58,43 +56,13 @@ it("a lone pivot depends on it, not on them", () => {
   ]);
 });
 
-it("a branch with nothing remarkable is one sentence, in the singular when it must", () => {
+it("a branch with nothing remarkable is one sentence, rather than an empty terrain", () => {
   expect(buildBulletin(branch.slice(-2)).map(phraseText)).toEqual([
     "Nothing in particular about the branch's 2 files.",
   ]);
-  expect(buildBulletin([branch[0], branch[branch.length - 1]]).map(phraseText)[1]).toBe(
-    "Nothing more to say about the other file.",
-  );
-});
-
-// ---------------------------------------------------------------- maintainability
-
-it("names the four bands at the popover's thresholds", () => {
-  expect([20, 39.9, 40, 64.9, 65, 84.9, 85, 110].map(bandOf)).toEqual([
-    "critique", "critique", "fragile", "fragile", "correct", "correct", "sain", "sain",
+  expect(buildBulletin(branch.slice(-1)).map(phraseText)).toEqual([
+    "Nothing in particular about the branch's only file.",
   ]);
-});
-
-it("lays the real branch out as grains, worst first, with the counts per band", () => {
-  const landscape = branchMaintainability(branch, null)!;
-  expect(landscape.counts).toEqual({ critique: 0, fragile: 5, correct: 3, sain: 1 });
-  expect(landscape.grains.map((grain) => grain.band)).toEqual([
-    "fragile", "fragile", "fragile", "fragile", "fragile", "correct", "correct", "correct", "sain",
-  ]);
-  // Lowest value first within a band.
-  expect(landscape.grains[0].file).toBe("app/Channels/DiscordWebhookChannel.php");
-});
-
-it("marks the grains the branch made worse with their value before it", () => {
-  const landscape = branchMaintainability(
-    [
-      riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, maintainability: 52.85 }),
-      riskScore({ file: "app/C.php", onBranch: true, maintainability: 90 }),
-    ],
-    review([maintainabilityDrop()]),
-  )!;
-  expect(landscape.grains.map((grain) => [grain.file, grain.before])).toEqual([
-    ["app/Channels/DiscordWebhookChannel.php", 95.965],
-    ["app/C.php", null],
-  ]);
+  // As soon as something is remarkable, the rest is simply not mentioned.
+  expect(buildBulletin([branch[0], branch[branch.length - 1]]).map(phraseText)).toHaveLength(1);
 });

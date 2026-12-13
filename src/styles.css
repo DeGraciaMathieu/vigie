@@ -2029,14 +2029,6 @@ th.stats-cell-num {
   color: var(--accent-soft);
 }
 
-/* Maintainability distribution */
-
-.stats-card-title {
-  margin: 0 0 12px;
-  font-size: 13px;
-  font-weight: 650;
-}
-
 /* ---------------------------------------------------------------- branch surface */
 
 /* The beacon: the quarter-second answer to "is the branch ok?". */
@@ -2370,16 +2362,6 @@ th.stats-cell-num {
 
 /* ---------------------------------------------------------------- bulletin */
 
-.bulletin-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.bulletin-head .stats-card-title {
-  margin: 0 0 6px;
-}
-
 .stats-toggle {
   margin-left: auto;
   background: none;
@@ -2559,68 +2541,6 @@ th.stats-cell-num {
 }
 
 
-/* ---------------------------------------------------------------- maintainability card */
-
-/* The bands' words, in the bulletin's tones: fair is neutral, fragile a muted amber. */
-.bt-correct {
-  color: var(--text-soft);
-}
-
-.bt-fragile {
-  color: color-mix(in srgb, var(--warn) 70%, var(--text-muted));
-}
-
-/* The landscape: one line between the beacon and the bulletin, no frame. */
-.mi-landscape {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 0 2px;
-}
-
-.mi-legend {
-  flex: none;
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.mi-grains {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
-
-.mi-grain {
-  width: 11px;
-  height: 11px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-}
-
-.mi-grain:hover {
-  outline: 2px solid var(--text-strong);
-  outline-offset: 1px;
-}
-
-.mi-grain-gap {
-  width: 7px;
-}
-
-.mi-sain { background: var(--accent); }
-.mi-correct { background: var(--border-hover); }
-.mi-fragile { background: color-mix(in srgb, var(--warn) 62%, var(--bg-raised)); }
-.mi-critique { background: var(--highlight); }
-
-/* A file the branch made harder to maintain: circled in the color of what spreads. */
-.mi-grain.dropped {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--deleted);
-}
-
-
 /* ---------------------------------------------------------------- events and terrain */
 
 /* Each block says which question it answers, in the same line as its title. */
@@ -2702,8 +2622,4 @@ th.stats-cell-num {
   border-color: color-mix(in srgb, var(--deleted) 35%, transparent);
   background: color-mix(in srgb, var(--deleted) 10%, transparent);
   color: var(--deleted);
-}
-
-.terrain-card .mi-landscape {
-  margin: 4px 0 10px;
 }

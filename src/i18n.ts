@@ -27,7 +27,7 @@ const s = (count: number, word: string, plural = `${word}s`) => `${count} ${coun
 export interface BulletinSpan {
   text: string;
   /** file names, numbers, and one tone per salient fact — the app's own hues. */
-  tone?: "file" | "num" | "hot" | "dep" | "mi" | "pact" | "calm" | "soft" | "correct" | "fragile";
+  tone?: "file" | "num" | "hot" | "dep" | "mi" | "pact" | "calm" | "soft";
 }
 
 /** "50 et 32" / "50, 32 et 11" — the last separator differs. */
@@ -245,11 +245,6 @@ const fr = {
     { text: "un contrat, pas du code", tone: "pact" },
     { text: "." },
   ],
-  bulletinRest: (count: number): BulletinSpan[] => [
-    { text: count > 1 ? "Rien de plus à dire sur les " : "Rien de plus à dire sur l'" },
-    { text: count > 1 ? `${count} autres fichiers` : "autre fichier", tone: "file" },
-    { text: "." },
-  ],
   bulletinNothing: (count: number): BulletinSpan[] => [
     { text: count > 1 ? "Rien de particulier sur les " : "Rien de particulier sur le " },
     { text: count > 1 ? `${count} fichiers de la branche` : "fichier de la branche", tone: "file" },
@@ -342,16 +337,6 @@ const fr = {
   signalNone: (count: number): BulletinSpan[] => [
     { text: `Aucun événement, aucun terrain dangereux : rien que les instruments voient sur ${s(count, "fichier", "fichiers")}.` },
   ],
-  // maintainability landscape
-  miTitle: "Maintenabilité",
-  miGrain: (file: string, mi: number, before: number | null) =>
-    `${file} — MI ${Math.round(mi)}${before !== null ? ` (${Math.round(before)} avant la branche)` : ""}`,
-  miBand: {
-    critique: (count: number) => `${count} ${count > 1 ? "critiques" : "critique"}`,
-    fragile: (count: number) => `${count} ${count > 1 ? "fragiles" : "fragile"}`,
-    correct: (count: number) => `${count} ${count > 1 ? "corrects" : "correct"}`,
-    sain: (count: number) => `${count} ${count > 1 ? "sains" : "sain"}`,
-  } as Record<string, (count: number) => string>,
   // statistics view
   statsTab: "Statistiques",
   statsTitle: "Statistiques de la branche",
@@ -604,11 +589,6 @@ const en: typeof fr = {
     { text: "a contract, not code", tone: "pact" },
     { text: "." },
   ],
-  bulletinRest: (count) => [
-    { text: "Nothing more to say about the " },
-    { text: count > 1 ? `${count} other files` : "other file", tone: "file" },
-    { text: "." },
-  ],
   bulletinNothing: (count) => [
     { text: count > 1 ? "Nothing in particular about the branch's " : "Nothing in particular about the branch's only " },
     { text: count > 1 ? `${count} files` : "file", tone: "file" },
@@ -687,14 +667,6 @@ const en: typeof fr = {
   signalNone: (count) => [
     { text: `No event, no dangerous ground: nothing the instruments see across ${s(count, "file")}.` },
   ],
-  miTitle: "Maintainability",
-  miGrain: (file, mi, before) => `${file} — MI ${Math.round(mi)}${before !== null ? ` (${Math.round(before)} before the branch)` : ""}`,
-  miBand: {
-    critique: (count) => `${count} critical`,
-    fragile: (count) => `${count} fragile`,
-    correct: (count) => `${count} fair`,
-    sain: (count) => `${count} healthy`,
-  },
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
   statsClose: "Close the statistics",

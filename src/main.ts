@@ -539,7 +539,6 @@ function renderSurface(): void {
     scores: surfaceScores,
     details: surfaceDetails,
     signal: currentSignal(),
-    review: surfaceReview,
   });
 }
 
