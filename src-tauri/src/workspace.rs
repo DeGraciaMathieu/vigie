@@ -194,13 +194,38 @@ pub struct LaunchArgs {
 #[tauri::command]
 pub fn launch_args() -> LaunchArgs {
     let mut args = std::env::args().skip(1).filter(|arg| !arg.starts_with('-'));
+    let caller = caller_dir(
+        std::env::var_os("INIT_CWD").map(PathBuf::from),
+        std::env::var_os("PWD").map(PathBuf::from),
+        std::env::current_dir().ok(),
+    );
     let workspace = args
         .next()
-        .and_then(|path| PathBuf::from(path).canonicalize().ok())
+        .and_then(|path| resolve_from(caller.as_deref(), &path).canonicalize().ok())
         .filter(|path| path.is_dir())
         .map(|path| path.to_string_lossy().into_owned());
     let file = workspace.as_ref().and(args.next());
     LaunchArgs { workspace, file }
+}
+
+/// The folder the user typed the command in. `tauri dev` runs the app from
+/// `src-tauri/`, so the process's own directory would turn `.` into that
+/// subfolder: npm's `INIT_CWD`, then the shell's `PWD`, keep the user's.
+fn caller_dir(init_cwd: Option<PathBuf>, pwd: Option<PathBuf>, current: Option<PathBuf>) -> Option<PathBuf> {
+    [init_cwd, pwd]
+        .into_iter()
+        .flatten()
+        .find(|dir| dir.is_absolute() && dir.is_dir())
+        .or(current)
+}
+
+/// A relative argument is read from the caller's folder; an absolute one as is.
+fn resolve_from(caller: Option<&Path>, arg: &str) -> PathBuf {
+    let path = PathBuf::from(arg);
+    match caller {
+        Some(dir) if path.is_relative() => dir.join(path),
+        _ => path,
+    }
 }
 
 #[tauri::command]
@@ -380,6 +405,23 @@ fn search_in(root: &Path, query: &str, case_sensitive: bool, paths: Option<Vec<S
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_relative_launch_path_is_read_from_the_callers_folder() {
+        let project = std::env::temp_dir().canonicalize().unwrap();
+        let subfolder = project.join("vigie-launch-sub");
+        std::fs::create_dir_all(&subfolder).unwrap();
+        // `tauri dev`: the process runs in a subfolder, npm and the shell know better.
+        let caller = super::caller_dir(Some(project.clone()), Some(subfolder.clone()), Some(subfolder.clone()));
+        assert_eq!(caller.as_deref(), Some(project.as_path()));
+        assert_eq!(super::resolve_from(caller.as_deref(), ".").canonicalize().unwrap(), project);
+        // No npm: the shell's folder; nothing usable: the process's own.
+        assert_eq!(super::caller_dir(None, Some(project.clone()), Some(subfolder.clone())), Some(project.clone()));
+        assert_eq!(super::caller_dir(Some("relative".into()), None, Some(subfolder.clone())), Some(subfolder.clone()));
+        // An absolute argument ignores the caller.
+        assert_eq!(super::resolve_from(Some(&subfolder), "/opt"), std::path::PathBuf::from("/opt"));
+        std::fs::remove_dir(&subfolder).unwrap();
+    }
+
     use super::*;
 
     fn sample_workspace() -> PathBuf {
