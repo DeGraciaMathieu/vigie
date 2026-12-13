@@ -127,6 +127,19 @@ export interface RiskScore {
   halsteadEffort: number | null;
 }
 
+/** A dependency the branch added, removed or moved in a manifest. */
+export interface DependencyChange {
+  /** The manifest's path relative to the open folder, like FileChange. */
+  manifest: string;
+  name: string;
+  kind: "added" | "removed" | "updated";
+  /** Version constraints as written in the manifest, never resolved. */
+  before: string | null;
+  after: string | null;
+  /** Declared for development only (require-dev, devDependencies…). */
+  dev: boolean;
+}
+
 export interface Hunk {
   kind: "added" | "modified" | "deleted";
   /** Lines of the current file, starting at 1. */
@@ -155,4 +168,5 @@ export const api = {
   codeReview: () => invoke<Review>("code_review"),
   riskScores: () => invoke<RiskScore[]>("risk_scores"),
   baseFile: (path: string) => invoke<FileContent>("base_file", { path }),
+  dependencySurface: () => invoke<DependencyChange[]>("dependency_surface"),
 };
