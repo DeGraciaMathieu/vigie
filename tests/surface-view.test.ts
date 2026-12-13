@@ -6,7 +6,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex } from "../src/changes";
 import { SurfaceView, type SurfaceData } from "../src/surface";
-import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges } from "./fixtures";
+import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, riskScore } from "./fixtures";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -15,20 +15,75 @@ beforeEach(() => {
 const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   dependencies: [],
   contracts: contractAnalysis([]),
+  scores: [],
   ...surface,
 });
 
-function renderView(surface: SurfaceData): { container: HTMLElement; opened: [string, number | undefined][] } {
+function renderView(surface: SurfaceData): {
+  container: HTMLElement;
+  opened: [string, number | undefined][];
+  numbers: () => number;
+} {
   const container = document.createElement("div");
   document.body.append(container);
   const opened: [string, number | undefined][] = [];
-  const view = new SurfaceView(container, { onOpen: (path, line) => opened.push([path, line]), onClose: () => {} });
+  let numbersClicks = 0;
+  const view = new SurfaceView(container, {
+    onOpen: (path, line) => opened.push([path, line]),
+    onClose: () => {},
+    onNumbers: () => numbersClicks++,
+  });
   view.render(new ChangeIndex(gitChanges([fileChange("package.json")])), surface);
-  return { container, opened };
+  return { container, opened, numbers: () => numbersClicks };
 }
 
 const rowNames = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>(".surface-row")].map((row) => row.dataset.name);
+
+// ---------------------------------------------------------------- bulletin
+
+it("opens with the bulletin, before the contracts; its button leads to the numbers", () => {
+  const { container, opened, numbers } = renderView(
+    loaded({
+      scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })],
+      contracts: contractAnalysis([contractChange()]),
+    }),
+  );
+  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
+  expect(cards[0].querySelector(".bulletin-phrase")).not.toBeNull();
+  expect(cards[1].textContent).toContain("Contracts");
+  const phrase = cards[0].querySelector<HTMLElement>(".bulletin-phrase")!;
+  expect(phrase.textContent).toContain("concentrates the branch's risk");
+  phrase.click();
+  expect(opened).toEqual([["src/risky.ts", undefined]]);
+  cards[0].querySelector<HTMLElement>(".stats-toggle")!.click();
+  expect(numbers()).toBe(1);
+});
+
+it("a grouped sentence unfolds its files instead of opening one", () => {
+  const { container, opened } = renderView(
+    loaded({
+      scores: [
+        riskScore({ file: "src/a.ts", score: 20, onBranch: true, hotspot: 0.2, maintainability: 50, afferent: 1, maxAfferent: 40 }),
+        riskScore({ file: "src/b.ts", score: 15, onBranch: true, hotspot: 0.2, maintainability: 60, afferent: 1, maxAfferent: 40 }),
+      ],
+    }),
+  );
+  const phrase = container.querySelector<HTMLElement>(".bulletin-phrase")!;
+  phrase.click();
+  expect(opened).toEqual([]);
+  const chips = [...container.querySelectorAll<HTMLElement>(".bulletin-file")];
+  expect(chips.map((chip) => chip.title)).toEqual(["src/a.ts", "src/b.ts"]);
+  chips[1].click();
+  expect(opened).toEqual([["src/b.ts", undefined]]);
+});
+
+it("says when the scores still compute, and when no branch file is scored", () => {
+  const pending = renderView(loaded({ scores: null })).container;
+  expect(pending.querySelector(".surface-card")!.textContent).toContain("computing");
+  const empty = renderView(loaded({ scores: [riskScore({ onBranch: false })] })).container;
+  expect(empty.querySelector(".surface-card")!.textContent).toContain("No branch file is scored");
+});
 
 // ---------------------------------------------------------------- contracts
 
@@ -230,16 +285,17 @@ it("a dependency row opens its manifest, without a line", () => {
 // ---------------------------------------------------------------- states
 
 it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null }).container;
+  const pending = renderView({ dependencies: null, contracts: null, scores: null }).container;
   const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
-  expect(messages[0]).toContain("declarations");
-  expect(messages[1]).toContain("manifest");
+  expect(messages[0]).toContain("computing");
+  expect(messages[1]).toContain("declarations");
+  expect(messages[2]).toContain("manifest");
 
   const empty = renderView(loaded({})).container;
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack" }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [] }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });

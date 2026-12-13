@@ -214,6 +214,8 @@ let surfaceContracts: ContractAnalysis | null = null;
 let surfaceContractsError: string | undefined;
 /** Incoming coupling per file, once the risk scores arrived. */
 let surfaceDependents: Map<string, number> | null = null;
+/** The scores behind the surface's bulletin; null while they compute. */
+let surfaceScores: RiskScore[] | null = null;
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -238,6 +240,7 @@ const statsView = new StatsView(statsHost, {
 const surfaceView = new SurfaceView(surfaceHost, {
   onOpen: (path, line) => void openFile(path, line === undefined ? undefined : { line }),
   onClose: () => closeSurface(),
+  onNumbers: () => openStats(),
 });
 const changesPanel = new ChangesPanel(changesContainer, {
   onOpen: (path) => openFile(path),
@@ -403,9 +406,11 @@ async function loadRisk(): Promise<void> {
   const token = ++riskToken;
   riskScores = [];
   surfaceDependents = null;
+  surfaceScores = null;
   changesPanel.setRisk(new RiskIndex());
   tree.setRisk(new RiskIndex());
   if (statsOpen) renderStats();
+  if (surfaceOpen) renderSurface();
   if (!workspace) return;
   try {
     const scores = await api.riskScores();
@@ -415,12 +420,17 @@ async function loadRisk(): Promise<void> {
       changesPanel.setRisk(risk);
       tree.setRisk(risk);
       if (statsOpen) renderStats();
-      // The surface weighs its contracts by incoming coupling once it is known.
+      // The surface weighs its contracts by coupling, and its bulletin by everything.
       surfaceDependents = new Map(scores.map((score) => [score.file, score.afferent]));
+      surfaceScores = scores;
       if (surfaceOpen) renderSurface();
     }
   } catch {
-    // Risk is a bonus: without it the list simply stays in folder order.
+    // Risk is a bonus: the lists stay in folder order, the bulletin says so.
+    if (token === riskToken) {
+      surfaceScores = [];
+      if (surfaceOpen) renderSurface();
+    }
   }
 }
 
@@ -506,6 +516,7 @@ function renderSurface(): void {
     contracts: surfaceContracts,
     contractError: surfaceContractsError,
     dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
+    scores: surfaceScores,
   });
 }
 

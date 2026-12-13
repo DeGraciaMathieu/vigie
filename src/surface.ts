@@ -1,4 +1,5 @@
-import type { DependencyChange } from "./api";
+import type { DependencyChange, RiskScore } from "./api";
+import { buildBulletin, phraseText } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
@@ -18,6 +19,8 @@ import { t } from "./i18n";
 interface Callbacks {
   onOpen: (path: string, line?: number) => void;
   onClose: () => void;
+  /** "See the numbers": the Statistics view, where the table lives. */
+  onNumbers: () => void;
 }
 
 /** One side of the surface, still loading (null) or failed (error). */
@@ -28,6 +31,8 @@ export interface SurfaceData {
   contractError?: string;
   /** Files depending on a given file (the risk score's incoming coupling), when known. */
   dependents?: (path: string) => number | null;
+  /** The project's risk scores, for the bulletin; null while they compute. */
+  scores: RiskScore[] | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -100,6 +105,7 @@ export class SurfaceView {
   private filter: ContractChange["kind"] | "all" = "all";
   private showInherited = false;
   private readonly openGroups = new Set<string>();
+  private readonly openPhrases = new Set<string>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -117,6 +123,7 @@ export class SurfaceView {
         { class: "surface-inner" },
         h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
+        this.bulletinCard(surface.scores),
         h(
           "section",
           { class: "surface-card" },
@@ -135,6 +142,80 @@ export class SurfaceView {
   }
 
   private renderWith: () => void = () => {};
+
+  // ---------------------------------------------------------------- bulletin
+
+  /** The branch read as sentences, before anything else: the page's opening. */
+  private bulletinCard(scores: RiskScore[] | null): HTMLElement {
+    const numbers = h("button", { class: "stats-toggle" }, t.bulletinToggleNumbers);
+    numbers.addEventListener("click", () => this.callbacks.onNumbers());
+    return h(
+      "section",
+      { class: "surface-card" },
+      h("div", { class: "bulletin-head" }, h("h3", {}, t.bulletinTitle), numbers),
+      ...this.bulletinRows(scores),
+    );
+  }
+
+  private bulletinRows(scores: RiskScore[] | null): HTMLElement[] {
+    if (scores === null) return [h("p", { class: "surface-message" }, t.statsPending)];
+    const branch = scores.filter((score) => score.onBranch).sort((a, b) => b.score - a.score);
+    if (branch.length === 0) return [h("p", { class: "surface-message" }, t.bulletinEmpty)];
+
+    const rows: HTMLElement[] = [];
+    for (const entry of buildBulletin(branch)) {
+      const key = entry.files[0].file;
+      const several = entry.files.length > 1;
+      const open = several && this.openPhrases.has(key);
+      const pill =
+        entry.pillLevel === "low"
+          ? h("span", { class: "risk-score" }, entry.pill)
+          : h("span", { class: `risk-score risk-pill risk-${entry.pillLevel}` }, entry.pill);
+      const row = h(
+        "button",
+        {
+          class: `bulletin-phrase${open ? " open" : ""}`,
+          title: several ? phraseText(entry) : `${phraseText(entry)} — ${entry.files[0].file}`,
+          "aria-expanded": several ? String(open) : undefined,
+        },
+        h("span", { class: "bulletin-chevron" }, several ? "▶" : ""),
+        pill,
+        h(
+          "span",
+          { class: "bulletin-text" },
+          ...entry.spans.map((span) => (span.tone ? h("span", { class: `bt-${span.tone}` }, span.text) : span.text)),
+        ),
+      );
+      row.addEventListener("click", () => {
+        if (!several) {
+          this.callbacks.onOpen(entry.files[0].file);
+          return;
+        }
+        if (this.openPhrases.has(key)) this.openPhrases.delete(key);
+        else this.openPhrases.add(key);
+        this.renderWith();
+      });
+      rows.push(row);
+      if (open) {
+        rows.push(
+          h(
+            "div",
+            { class: "bulletin-files" },
+            ...entry.files.map((score) => {
+              const chip = h(
+                "button",
+                { class: "bulletin-file", title: score.file },
+                `${score.file} · ${Math.round(Math.min(100, Math.max(0, score.score)))}`,
+              );
+              chip.addEventListener("click", () => this.callbacks.onOpen(score.file));
+              return chip;
+            }),
+          ),
+        );
+      }
+    }
+    return rows;
+  }
 
   // ---------------------------------------------------------------- contracts
 

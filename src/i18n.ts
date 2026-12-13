@@ -215,9 +215,8 @@ const fr = {
   markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
   // branch bulletin (statistics view)
   bulletinTitle: "Le bulletin",
-  bulletinNumbersTitle: "Les chiffres",
   bulletinToggleNumbers: "voir les chiffres",
-  bulletinTogglePhrases: "voir le bulletin",
+  bulletinEmpty: "Aucun fichier de la branche n'est noté.",
   bulletinFocus: (file: string, cc: number, lloc: number, mi: number | null): BulletinSpan[] => [
     { text: file, tone: "file" },
     { text: " " },
@@ -524,9 +523,8 @@ const en: typeof fr = {
   markBrokenTitle: "Broken contract in this file: its dependents are suspect",
   markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
   bulletinTitle: "The bulletin",
-  bulletinNumbersTitle: "The numbers",
   bulletinToggleNumbers: "see the numbers",
-  bulletinTogglePhrases: "see the bulletin",
+  bulletinEmpty: "No branch file is scored.",
   bulletinFocus: (file, cc, lloc, mi) => [
     { text: file, tone: "file" },
     { text: " " },
