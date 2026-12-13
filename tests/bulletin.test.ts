@@ -61,7 +61,7 @@ it("the sentences carry their files, riskiest first, for the click and the unfol
 it("an entirely calm branch is one sentence, and that is information", () => {
   const calm = branch.slice(-1).map((score) => ({ ...score, file: "src/quiet.ts" }));
   const phrases = buildBulletin(calm);
-  expect(phrases.map(phraseText)).toEqual(["The branch's 1 files are calm: nothing crosses the thresholds."]);
+  expect(phrases.map(phraseText)).toEqual(["The branch's only file is calm: nothing crosses the thresholds."]);
 });
 
 it("a lone fragile file speaks alone, with the spread nuance when it is coupled", () => {
@@ -151,4 +151,9 @@ it("an amber beacon names the changed defaults only; a green one names nobody", 
   expect(watch.culprits.map((culprit) => culprit.name)).toEqual(["Money::format"]);
   const ok = branchBeacon(branch.slice(-1), contractAnalysis([]), [], null)!;
   expect(ok.culprits).toEqual([]);
+});
+
+it("a lone calm file is said in the singular", () => {
+  const phrases = buildBulletin([branch[0], branch[branch.length - 1]]);
+  expect(phraseText(phrases[phrases.length - 1])).toBe("The other file is calm: nothing crosses the thresholds.");
 });
