@@ -4,7 +4,7 @@ import { basename, h } from "./dom";
 import { t } from "./i18n";
 
 /**
- * "Statistics" view: the branch's files on the project's risk quadrant.
+ * The Overview's "Numbers" tab: the branch's files on the project's risk quadrant.
  *
  * Same geometry as the backend's score: activity (commits over a year, a file
  * the branch touches counts as fully active) against cyclomatic complexity,
@@ -47,7 +47,6 @@ const level = (score: RiskScore) => {
 
 interface Callbacks {
   onOpen: (path: string) => void;
-  onClose: () => void;
 }
 
 export class StatsView {
@@ -62,10 +61,6 @@ export class StatsView {
     const data = index.data;
     this.branch = scores.filter((score) => score.onBranch).sort((a, b) => b.score - a.score);
 
-    const close = h("button", { class: "icon-button", title: t.statsClose, "aria-label": t.statsClose }, "✕");
-    close.addEventListener("click", () => this.callbacks.onClose());
-    const header = h("div", { class: "stats-header" }, h("h2", {}, t.statsTitle), close);
-
     let body: (HTMLElement | null)[];
     if (!data?.isRepo || index.size === 0) {
       body = [h("div", { class: "stats-message" }, t.noChangeHere)];
@@ -78,7 +73,8 @@ export class StatsView {
         this.branch.length > 0 ? h("div", { class: "stats-card" }, this.table()) : null,
       ];
     }
-    this.container.replaceChildren(h("div", { class: "stats-inner" }, header, ...body.filter((node): node is HTMLElement => node !== null)));
+    // The Overview's header carries the title and the tabs: this is only the body.
+    this.container.replaceChildren(...body.filter((node): node is HTMLElement => node !== null));
   }
 
   /** The quadrant: every analyzed file placed, the branch's files in color. */

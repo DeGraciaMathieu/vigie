@@ -1,5 +1,5 @@
 /**
- * The Statistics view, as the user reads it: the branch's files listed by
+ * The Overview's Numbers tab, as the user reads it: the branch's files listed by
  * descending risk, the rest of the project kept as gray context on the plot.
  */
 import { beforeEach, expect, it } from "vitest";
@@ -16,7 +16,7 @@ function renderView(paths: string[], scores: RiskScore[]): { container: HTMLElem
   const container = document.createElement("div");
   document.body.append(container);
   const opened: string[] = [];
-  const view = new StatsView(container, { onOpen: (path) => opened.push(path), onClose: () => {} });
+  const view = new StatsView(container, { onOpen: (path) => opened.push(path) });
   view.render(new ChangeIndex(gitChanges(paths.map((path) => fileChange(path)))), scores);
   return { container, opened };
 }

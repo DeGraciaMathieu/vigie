@@ -1007,11 +1007,6 @@ kbd {
   gap: 2px;
 }
 
-.icon-button.toggle[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--accent-bg);
-}
-
 .changes-panel {
   padding-top: 8px;
 }
@@ -1822,37 +1817,12 @@ kbd {
   }
 }
 
-/* ---------------------------------------------------------------- statistics */
+/* ---------------------------------------------------------------- the Overview's Numbers tab */
 
-.stats-view {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 20px 28px 28px;
-}
-
-.stats-inner {
-  max-width: 960px;
-  margin: 0 auto;
+.surface-numbers {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.stats-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.stats-header h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.stats-header .icon-button {
-  margin-left: auto;
 }
 
 .stats-summary {
@@ -2118,6 +2088,16 @@ th.stats-cell-num {
   margin-left: auto;
 }
 
+/* Reading / Numbers, right after the title: the page's two faces. */
+.surface-tabs {
+  margin-left: 6px;
+}
+
+.surface-tabs button {
+  padding: 3px 11px;
+  font-size: 12px;
+}
+
 .surface-summary {
   margin: -6px 0 0;
   color: var(--text-muted);
@@ -2346,11 +2326,6 @@ th.stats-cell-num {
 
 .block-head h3 {
   margin: 0;
-}
-
-.block-subtitle {
-  color: var(--text-faint);
-  font-size: 12px;
 }
 
 .block-head .stats-toggle {

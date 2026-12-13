@@ -22,7 +22,6 @@ export class FileTree {
   private activePath: string | null = null;
   private changes = new ChangeIndex(null);
   private risk = new RiskIndex();
-  private onlyChanged = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -35,13 +34,6 @@ export class FileTree {
     const list = h("div", { role: "tree", "aria-label": t.filesTab });
     this.container.append(list);
     await this.fill(list, "", 0);
-    if (this.onlyChanged) {
-      if (this.changes.size === 0) {
-        list.append(h("div", { class: "tree-empty", style: "padding-left:12px" }, t.noChangedFile));
-      }
-      // When filtered, we expand everything: the tree only contains the changes anyway.
-      await this.expandAll([...this.changes.dirs]);
-    }
     if (this.activePath) this.setActive(this.activePath);
   }
 
@@ -54,22 +46,13 @@ export class FileTree {
 
   setChanges(changes: ChangeIndex): void {
     this.changes = changes;
-    if (this.onlyChanged) {
-      void this.refresh();
-    } else {
-      for (const node of this.nodes.values()) this.decorate(node);
-    }
+    for (const node of this.nodes.values()) this.decorate(node);
   }
 
   /** Risk of every file (churn × complexity): a score on each file of the tree. */
   setRisk(risk: RiskIndex): void {
     this.risk = risk;
     for (const node of this.nodes.values()) this.decorate(node);
-  }
-
-  async setOnlyChanged(value: boolean): Promise<void> {
-    this.onlyChanged = value;
-    await this.refresh();
   }
 
   /** Expands a file's parent folders, then highlights it. */
@@ -104,11 +87,6 @@ export class FileTree {
     } catch (error) {
       container.append(h("div", { class: "tree-error" }, String(error)));
       return;
-    }
-    if (this.onlyChanged) {
-      entries = entries.filter((entry) =>
-        entry.isDir ? this.changes.dirs.has(entry.path) : this.changes.byPath.has(entry.path),
-      );
     }
     if (entries.length === 0 && depth > 0) {
       container.append(h("div", { class: "tree-empty", style: `padding-left:${12 + depth * 14}px` }, t.empty));
