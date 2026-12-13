@@ -129,6 +129,8 @@ export class ChangesPanel {
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
   private risk = new RiskIndex();
+  /** Files whose contract the branch breaks (red dot) or whose default moved (amber). */
+  private surfaceMarks = new Map<string, "broken" | "default">();
   /** True when the shown changes mix committed and uncommitted work. */
   private showUncommittedDot = false;
   private activePath: string | null = null;
@@ -164,6 +166,12 @@ export class ChangesPanel {
   setRisk(risk: RiskIndex): void {
     this.risk = risk;
     this.renderHeader();
+    this.renderList();
+  }
+
+  /** The surface's echo: a dot on the files whose contract the branch touches. */
+  setSurface(marks: Map<string, "broken" | "default">): void {
+    this.surfaceMarks = marks;
     this.renderList();
   }
 
@@ -399,11 +407,19 @@ export class ChangesPanel {
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
+      this.surfaceDot(change.path),
       this.qualityIndicator(change.path),
       lineStats(change),
     );
     row.dataset.path = change.path;
     row.addEventListener("click", () => this.callbacks.onOpen(change.path));
     return row;
+  }
+
+  private surfaceDot(path: string): HTMLElement | null {
+    const mark = this.surfaceMarks.get(path);
+    if (!mark) return null;
+    const label = mark === "broken" ? t.markBrokenTitle : t.markDefaultTitle;
+    return h("span", { class: `surface-dot surface-dot-${mark}`, title: label }, h("span", { class: "sr-only" }, label));
   }
 }

@@ -2346,3 +2346,24 @@ th.stats-cell-num {
   color: var(--text-faint);
   font-size: 11px;
 }
+
+/* The surface's echo in the navigation: one dot per touched contract. */
+.surface-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.surface-dot-broken {
+  background: var(--gutter-deleted-mark);
+}
+
+.surface-dot-default {
+  background: var(--highlight);
+}
+
+/* How many files a touched contract reaches, before its path. */
+.surface-deps {
+  color: var(--deleted);
+}

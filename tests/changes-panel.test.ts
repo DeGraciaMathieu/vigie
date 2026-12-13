@@ -4,6 +4,8 @@
  */
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex, ChangesPanel, RiskIndex } from "../src/changes";
+import { surfaceMarks } from "../src/declarations";
+import { contractChange } from "./fixtures";
 import type { Review, RiskScore } from "../src/api";
 import { fileChange, gitChanges, maintainabilityDrop, riskScore } from "./fixtures";
 
@@ -94,4 +96,29 @@ it("the List view sorts by descending risk", () => {
   clickButton(container, "Risk");
   const order = [...container.querySelectorAll<HTMLElement>(".change-row")].map((element) => element.dataset.path);
   expect(order).toEqual(["src/b.ts", "src/c.ts", "src/a.ts"]);
+});
+
+it("a file whose contract the branch touches wears its dot, red over amber", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const panel = new ChangesPanel(container, {
+    onOpen: () => {},
+    onBaseChange: () => {},
+    onRefresh: () => {},
+    getFiles: async () => [],
+  });
+  panel.render(
+    new ChangeIndex(gitChanges([fileChange("app/Invoice.php"), fileChange("app/Money.php"), fileChange("app/Calm.php")])),
+  );
+  clickButton(container, "List");
+  panel.setSurface(
+    surfaceMarks([
+      contractChange({ file: "app/Invoice.php", kind: "default" }),
+      contractChange({ file: "app/Invoice.php", kind: "broken" }),
+      contractChange({ file: "app/Money.php", kind: "default" }),
+    ]),
+  );
+  expect(row(container, "app/Invoice.php").querySelector(".surface-dot-broken")).not.toBeNull();
+  expect(row(container, "app/Money.php").querySelector(".surface-dot-default")).not.toBeNull();
+  expect(row(container, "app/Calm.php").querySelector(".surface-dot")).toBeNull();
 });
