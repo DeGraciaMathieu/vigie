@@ -23,6 +23,17 @@ export function saveLanguage(value: Language): void {
 
 const s = (count: number, word: string, plural = `${word}s`) => `${count} ${count > 1 ? plural : word}`;
 
+/** A sentence segment of the branch bulletin, with its semantic tone. */
+export interface BulletinSpan {
+  text: string;
+  /** file names, numbers, and one tone per salient fact — the app's own hues. */
+  tone?: "file" | "num" | "hot" | "dep" | "mi" | "pact" | "calm" | "soft";
+}
+
+/** "50 et 32" / "50, 32 et 11" — the last separator differs. */
+const enumerate = (parts: string[], and: string) =>
+  parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} ${and} ${parts[parts.length - 1]}`;
+
 /** Whole numbers stay whole; the rest keeps one decimal. */
 const n = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 
@@ -202,6 +213,94 @@ const fr = {
   noteExhaustive: "les match exhaustifs sont concernés",
   markBrokenTitle: "Contrat cassé sur ce fichier : ses dépendants sont suspects",
   markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
+  // branch bulletin (statistics view)
+  bulletinTitle: "Le bulletin",
+  bulletinNumbersTitle: "Les chiffres",
+  bulletinToggleNumbers: "voir les chiffres",
+  bulletinTogglePhrases: "voir le bulletin",
+  bulletinFocus: (file: string, cc: number, lloc: number, mi: number | null): BulletinSpan[] => [
+    { text: file, tone: "file" },
+    { text: " " },
+    { text: "concentre le risque de la branche", tone: "hot" },
+    { text: " : " },
+    { text: `${cc} chemins d'exécution`, tone: "hot" },
+    { text: " en " },
+    { text: String(lloc), tone: "num" },
+    { text: " lignes utiles" },
+    ...(mi !== null && mi < 65
+      ? [{ text: ", " }, { text: `difficile à maintenir (MI ${Math.round(mi)})`, tone: "mi" as const }]
+      : []),
+  ],
+  bulletinPivots: (files: string[], dependents: number[], contained: boolean): BulletinSpan[] => [
+    ...files.flatMap((file, index): BulletinSpan[] => [
+      ...(index > 0 ? [{ text: index === files.length - 1 ? " et " : ", " }] : []),
+      { text: file, tone: "file" },
+    ]),
+    { text: files.length > 1 ? " sont les pivots du projet : " : " est le pivot du projet : " },
+    { text: `${enumerate(dependents.map(String), "et")} fichiers en dépendent`, tone: "dep" },
+    { text: ". " },
+    contained ? { text: "Complexité contenue", tone: "calm" } : { text: "Complexité à surveiller", tone: "mi" },
+    { text: " — mais tout ce que la branche y change " },
+    { text: "se propage", tone: "dep" },
+    { text: "." },
+  ],
+  bulletinContract: (file: string, lloc: number, dependents: number): BulletinSpan[] => [
+    { text: file, tone: "file" },
+    { text: " est minuscule " },
+    { text: `(${s(lloc, "ligne utile", "lignes utiles")})`, tone: "soft" },
+    { text: " mais " },
+    { text: `${dependents} fichiers en dépendent`, tone: "dep" },
+    { text: " : " },
+    { text: "c'est un contrat, pas du code", tone: "pact" },
+    { text: "." },
+  ],
+  bulletinFragile: (file: string, mi: number): BulletinSpan[] => [
+    { text: file, tone: "file" },
+    { text: " est " },
+    { text: `difficile à maintenir (MI ${Math.round(mi)})`, tone: "mi" },
+    { text: ", indépendamment de sa taille" },
+  ],
+  bulletinFragileGroup: (count: number, place: string | null, miLow: number, miHigh: number): BulletinSpan[] => [
+    { text: "Les " },
+    { text: `${count} fichiers${place ? ` de ${place}` : ""}`, tone: "file" },
+    { text: " se ressemblent : " },
+    { text: `difficiles à maintenir (MI ${miLow} à ${miHigh})`, tone: "mi" },
+  ],
+  bulletinGroupLocal: (): BulletinSpan[] => [
+    { text: " — mais " },
+    { text: "un dépendant chacun, au plus", tone: "calm" },
+    { text: "." },
+  ],
+  bulletinCalm: (count: number): BulletinSpan[] => [
+    { text: "Les " },
+    { text: `${count} autres fichiers`, tone: "file" },
+    { text: " sont " },
+    { text: "calmes", tone: "calm" },
+    { text: " : " },
+    { text: "rien n'y dépasse les seuils", tone: "soft" },
+    { text: "." },
+  ],
+  bulletinAllCalm: (count: number): BulletinSpan[] => [
+    { text: "Les " },
+    { text: `${count} fichiers de la branche`, tone: "file" },
+    { text: " sont " },
+    { text: "calmes", tone: "calm" },
+    { text: " : " },
+    { text: "rien n'y dépasse les seuils", tone: "soft" },
+    { text: "." },
+  ],
+  bulletinLocal: (dependents: number): BulletinSpan[] => [
+    { text: " — mais " },
+    { text: dependents === 0 ? "rien n'en dépend" : "un seul fichier en dépend" },
+    { text: ", " },
+    { text: "le dégât resterait local", tone: "calm" },
+    { text: "." },
+  ],
+  bulletinSpread: (dependents: number): BulletinSpan[] => [
+    { text: " — et " },
+    { text: `${dependents} fichiers en dépendent`, tone: "dep" },
+    { text: "." },
+  ],
   // statistics view
   statsTab: "Statistiques",
   statsTitle: "Statistiques de la branche",
@@ -424,6 +523,93 @@ const en: typeof fr = {
   noteExhaustive: "exhaustive matches are affected",
   markBrokenTitle: "Broken contract in this file: its dependents are suspect",
   markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
+  bulletinTitle: "The bulletin",
+  bulletinNumbersTitle: "The numbers",
+  bulletinToggleNumbers: "see the numbers",
+  bulletinTogglePhrases: "see the bulletin",
+  bulletinFocus: (file, cc, lloc, mi) => [
+    { text: file, tone: "file" },
+    { text: " " },
+    { text: "concentrates the branch's risk", tone: "hot" },
+    { text: ": " },
+    { text: `${cc} execution paths`, tone: "hot" },
+    { text: " in " },
+    { text: String(lloc), tone: "num" },
+    { text: " logical lines" },
+    ...(mi !== null && mi < 65
+      ? [{ text: ", " }, { text: `hard to maintain (MI ${Math.round(mi)})`, tone: "mi" as const }]
+      : []),
+  ],
+  bulletinPivots: (files, dependents, contained) => [
+    ...files.flatMap((file, index): BulletinSpan[] => [
+      ...(index > 0 ? [{ text: index === files.length - 1 ? " and " : ", " }] : []),
+      { text: file, tone: "file" },
+    ]),
+    { text: files.length > 1 ? " are the project's pivots: " : " is the project's pivot: " },
+    { text: `${enumerate(dependents.map(String), "and")} files depend on them`, tone: "dep" },
+    { text: ". " },
+    contained ? { text: "Complexity stays contained", tone: "calm" } : { text: "Complexity worth watching", tone: "mi" },
+    { text: " — but whatever the branch changes there " },
+    { text: "spreads", tone: "dep" },
+    { text: "." },
+  ],
+  bulletinContract: (file, lloc, dependents) => [
+    { text: file, tone: "file" },
+    { text: " is tiny " },
+    { text: `(${s(lloc, "logical line")})`, tone: "soft" },
+    { text: " yet " },
+    { text: `${dependents} files depend on it`, tone: "dep" },
+    { text: ": " },
+    { text: "it is a contract, not code", tone: "pact" },
+    { text: "." },
+  ],
+  bulletinFragile: (file, mi) => [
+    { text: file, tone: "file" },
+    { text: " is " },
+    { text: `hard to maintain (MI ${Math.round(mi)})`, tone: "mi" },
+    { text: ", whatever its size" },
+  ],
+  bulletinFragileGroup: (count, place, miLow, miHigh) => [
+    { text: "The " },
+    { text: `${count} files${place ? ` in ${place}` : ""}`, tone: "file" },
+    { text: " look alike: " },
+    { text: `hard to maintain (MI ${miLow} to ${miHigh})`, tone: "mi" },
+  ],
+  bulletinGroupLocal: () => [
+    { text: " — but " },
+    { text: "one dependent each, at most", tone: "calm" },
+    { text: "." },
+  ],
+  bulletinCalm: (count) => [
+    { text: "The " },
+    { text: `${count} other files`, tone: "file" },
+    { text: " are " },
+    { text: "calm", tone: "calm" },
+    { text: ": " },
+    { text: "nothing crosses the thresholds", tone: "soft" },
+    { text: "." },
+  ],
+  bulletinAllCalm: (count) => [
+    { text: "The branch's " },
+    { text: `${count} files`, tone: "file" },
+    { text: " are " },
+    { text: "calm", tone: "calm" },
+    { text: ": " },
+    { text: "nothing crosses the thresholds", tone: "soft" },
+    { text: "." },
+  ],
+  bulletinLocal: (dependents) => [
+    { text: " — but " },
+    { text: dependents === 0 ? "nothing depends on it" : "a single file depends on it" },
+    { text: ", " },
+    { text: "the damage would stay local", tone: "calm" },
+    { text: "." },
+  ],
+  bulletinSpread: (dependents) => [
+    { text: " — and " },
+    { text: `${dependents} files depend on it`, tone: "dep" },
+    { text: "." },
+  ],
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
   statsClose: "Close the statistics",

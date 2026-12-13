@@ -1,4 +1,5 @@
 import type { RiskScore } from "./api";
+import { buildBulletin, phraseText } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import { basename, h } from "./dom";
 import { t } from "./i18n";
@@ -58,14 +59,25 @@ interface Callbacks {
 
 export class StatsView {
   private branch: RiskScore[] = [];
+  /** The bulletin reads first; the table stays one click away, as the proof. */
+  private showNumbers = false;
+  private readonly openPhrases = new Set<string>();
+  private lastIndex: ChangeIndex | null = null;
+  private lastScores: RiskScore[] = [];
 
   constructor(
     private readonly container: HTMLElement,
     private readonly callbacks: Callbacks,
   ) {}
 
+  private rerender(): void {
+    if (this.lastIndex) this.render(this.lastIndex, this.lastScores);
+  }
+
   render(index: ChangeIndex, scores: RiskScore[]): void {
     const data = index.data;
+    this.lastIndex = index;
+    this.lastScores = scores;
     this.branch = scores.filter((score) => score.onBranch).sort((a, b) => b.score - a.score);
 
     const close = h("button", { class: "icon-button", title: t.statsClose, "aria-label": t.statsClose }, "✕");
@@ -82,7 +94,7 @@ export class StatsView {
         h("p", { class: "stats-summary" }, t.statsSummary(this.branch.length, data.base)),
         h("div", { class: "stats-card" }, this.scatter(scores), h("div", { class: "stats-hint" }, t.statsScatterHint)),
         this.maintainabilityCard(),
-        this.branch.length > 0 ? h("div", { class: "stats-card" }, this.table()) : null,
+        this.branch.length > 0 ? this.filesCard() : null,
       ];
     }
     this.container.replaceChildren(h("div", { class: "stats-inner" }, header, ...body.filter((node): node is HTMLElement => node !== null)));
@@ -227,6 +239,86 @@ export class StatsView {
             ]),
           );
     return h("div", { class: "stats-card" }, h("h3", { class: "stats-card-title" }, t.statsMiTitle(scored.length)), bar, legend, note);
+  }
+
+  /** The branch's files: the bulletin's sentences, the table behind a toggle. */
+  private filesCard(): HTMLElement {
+    const toggle = h(
+      "button",
+      { class: "stats-toggle" },
+      this.showNumbers ? t.bulletinTogglePhrases : t.bulletinToggleNumbers,
+    );
+    toggle.addEventListener("click", () => {
+      this.showNumbers = !this.showNumbers;
+      this.rerender();
+    });
+    return h(
+      "div",
+      { class: "stats-card" },
+      h(
+        "div",
+        { class: "bulletin-head" },
+        h("h3", { class: "stats-card-title" }, this.showNumbers ? t.bulletinNumbersTitle : t.bulletinTitle),
+        toggle,
+      ),
+      this.showNumbers ? this.table() : this.bulletin(),
+    );
+  }
+
+  private bulletin(): HTMLElement {
+    const list = h("div", { class: "bulletin" });
+    for (const entry of buildBulletin(this.branch)) {
+      const key = entry.files[0].file;
+      const several = entry.files.length > 1;
+      const open = several && this.openPhrases.has(key);
+      const pill =
+        entry.pillLevel === "low"
+          ? h("span", { class: "risk-score" }, entry.pill)
+          : h("span", { class: `risk-score risk-pill risk-${entry.pillLevel}` }, entry.pill);
+      const row = h(
+        "button",
+        {
+          class: `bulletin-phrase${open ? " open" : ""}`,
+          title: several ? phraseText(entry) : `${phraseText(entry)} — ${entry.files[0].file}`,
+          "aria-expanded": several ? String(open) : undefined,
+        },
+        h("span", { class: "bulletin-chevron" }, several ? "▶" : ""),
+        pill,
+        h(
+          "span",
+          { class: "bulletin-text" },
+          ...entry.spans.map((span) => (span.tone ? h("span", { class: `bt-${span.tone}` }, span.text) : span.text)),
+        ),
+      );
+      row.addEventListener("click", () => {
+        if (!several) {
+          this.callbacks.onOpen(entry.files[0].file);
+          return;
+        }
+        if (this.openPhrases.has(key)) this.openPhrases.delete(key);
+        else this.openPhrases.add(key);
+        this.rerender();
+      });
+      list.append(row);
+      if (open) {
+        list.append(
+          h(
+            "div",
+            { class: "bulletin-files" },
+            ...entry.files.map((score) => {
+              const chip = h(
+                "button",
+                { class: "bulletin-file", title: score.file },
+                `${score.file} · ${Math.round(Math.min(100, Math.max(0, score.score)))}`,
+              );
+              chip.addEventListener("click", () => this.callbacks.onOpen(score.file));
+              return chip;
+            }),
+          ),
+        );
+      }
+    }
+    return list;
   }
 
   /** The branch's files, riskiest first; a row opens its file. */
