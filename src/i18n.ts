@@ -161,7 +161,7 @@ const fr = {
   surfaceEmpty: "Aucun changement de dépendance sur cette branche.",
   surfaceError: (error: unknown) => `Surface indisponible : ${error}`,
   surfaceScope:
-    "Contrats : les déclarations publiques des fichiers PHP et TypeScript/JavaScript modifiés, comparées telles qu'écrites, jamais résolues. Dépendances : composer.json, package.json, Cargo.toml, go.mod et pyproject.toml.",
+    "Contrats : les déclarations publiques des fichiers PHP, TypeScript/JavaScript, Python, Rust et Go modifiés, comparées telles qu'écrites, jamais résolues. Dépendances : composer.json, package.json, Cargo.toml, go.mod et pyproject.toml.",
   surfaceOpenManifest: (path: string) => `Ouvrir ${path}`,
   depAdded: "nouvelle",
   depRemoved: "retirée",
@@ -366,7 +366,7 @@ const en: typeof fr = {
   surfaceEmpty: "No dependency changes on this branch.",
   surfaceError: (error) => `Surface unavailable: ${error}`,
   surfaceScope:
-    "Contracts: the public declarations of the changed PHP and TypeScript/JavaScript files, compared as written, never resolved. Dependencies: composer.json, package.json, Cargo.toml, go.mod and pyproject.toml.",
+    "Contracts: the public declarations of the changed PHP, TypeScript/JavaScript, Python, Rust and Go files, compared as written, never resolved. Dependencies: composer.json, package.json, Cargo.toml, go.mod and pyproject.toml.",
   surfaceOpenManifest: (path) => `Open ${path}`,
   depAdded: "new",
   depRemoved: "removed",

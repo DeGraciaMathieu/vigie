@@ -38,6 +38,8 @@ export interface Declaration {
   returns: string | null;
   visibility: "public" | "protected";
   static: boolean;
+  /** Extra modifiers that bind callers: async, unsafe, generics… */
+  flags?: string;
   /** Normalized body text, for kinds compared as a whole (type, const…). */
   text: string | null;
   /** 1-based line of the declaration in its version of the file. */
@@ -84,7 +86,7 @@ const MAX_FILES = 400;
 
 // ---------------------------------------------------------------- languages
 
-type Grammar = "php" | "ts" | "tsx" | "js" | "jsx";
+type Grammar = "php" | "ts" | "tsx" | "js" | "jsx" | "py" | "rs" | "go";
 
 const GRAMMARS: Record<string, Grammar> = {
   php: "php",
@@ -92,6 +94,9 @@ const GRAMMARS: Record<string, Grammar> = {
   tsx: "tsx",
   js: "js", mjs: "js", cjs: "js",
   jsx: "jsx",
+  py: "py",
+  rs: "rs",
+  go: "go",
 };
 
 export function grammarFor(path: string): Grammar | null {
@@ -101,6 +106,9 @@ export function grammarFor(path: string): Grammar | null {
 
 async function parserFor(grammar: Grammar): Promise<{ parse: (code: string) => Tree }> {
   if (grammar === "php") return (await import("@codemirror/lang-php")).phpLanguage.parser;
+  if (grammar === "py") return (await import("@codemirror/lang-python")).pythonLanguage.parser;
+  if (grammar === "rs") return (await import("@codemirror/lang-rust")).rustLanguage.parser;
+  if (grammar === "go") return (await import("@codemirror/lang-go")).goLanguage.parser;
   const javascript = await import("@codemirror/lang-javascript");
   if (grammar === "ts") return javascript.typescriptLanguage.parser;
   if (grammar === "tsx") return javascript.tsxLanguage.parser;
@@ -139,6 +147,19 @@ function children(node: SyntaxNode, test: (name: string) => boolean): SyntaxNode
   for (let current = node.firstChild; current; current = current.nextSibling) {
     if (test(current.name)) result.push(current);
   }
+  return result;
+}
+
+/** Every descendant with that node name, at any depth. */
+function descendants(node: SyntaxNode, name: string): SyntaxNode[] {
+  const result: SyntaxNode[] = [];
+  const walk = (parent: SyntaxNode): void => {
+    for (let current = parent.firstChild; current; current = current.nextSibling) {
+      if (current.name === name) result.push(current);
+      else walk(current);
+    }
+  };
+  walk(node);
   return result;
 }
 
@@ -515,6 +536,435 @@ function tsExtract(tree: Tree, code: string): Declaration[] {
   return declarations;
 }
 
+// ---------------------------------------------------------------- Python extraction
+
+/** Hidden by convention: a leading underscore — dunders (__init__) stay surface. */
+const pyHidden = (name: string) =>
+  name.startsWith("_") && !(name.startsWith("__") && name.endsWith("__"));
+
+function pyParams(callable: SyntaxNode, code: string, dropSelf: boolean): Param[] {
+  const list = child(callable, "ParamList");
+  if (!list) return [];
+  const params: Param[] = [];
+  // A parameter name only follows "(" or ",": a name inside a default is a value.
+  let expecting = true;
+  let star = "";
+  let current: { name: SyntaxNode; star: string; type: string; assign: SyntaxNode | null; end: number } | null = null;
+  const close = (end: number) => {
+    if (!current) return;
+    const defaultValue = current.assign ? normalize(code.slice(current.assign.to, end)) : "";
+    const variadic = current.star !== "";
+    params.push({
+      text: normalize(code.slice(current.name.from - current.star.length, end)),
+      type: current.type,
+      optional: defaultValue !== "" || variadic,
+      variadic,
+      default: defaultValue,
+    });
+    current = null;
+  };
+  for (let node = list.firstChild; node; node = node.nextSibling) {
+    const text = code.slice(node.from, node.to);
+    if (text === "(" ) continue;
+    if (text === "," || text === ")") {
+      close(node.from);
+      expecting = true;
+      star = "";
+      continue;
+    }
+    if (text === "*" || text === "**") {
+      // A bare "*" is the keyword-only separator; glued to a name, a variadic.
+      if (node.nextSibling?.from === node.to) star = text;
+      continue;
+    }
+    if (expecting && node.name === "VariableName") {
+      current = { name: node, star, type: "", assign: null, end: list.to };
+      expecting = false;
+    } else if (current && node.name === "TypeDef") {
+      current.type = normalize(text.replace(/^:\s*/, ""));
+    } else if (current && node.name === "AssignOp" && !current.assign) {
+      current.assign = node;
+    }
+  }
+  close(list.to - 1);
+  if (dropSelf && params.length > 0 && ["self", "cls"].includes(params[0].text)) params.shift();
+  return params;
+}
+
+function pyExtract(tree: Tree, code: string): Declaration[] {
+  const line = lineIndex(code);
+  const declarations: Declaration[] = [];
+
+  // `__all__` is the module's own word on what it exports: it wins when present.
+  let allNames: Set<string> | null = null;
+  for (let top = tree.topNode.firstChild; top; top = top.nextSibling) {
+    if (top.name !== "AssignStatement") continue;
+    const name = child(top, "VariableName");
+    if (!name || code.slice(name.from, name.to) !== "__all__") continue;
+    allNames = new Set(descendants(top, "String").map((node) => code.slice(node.from + 1, node.to - 1)));
+  }
+  const isPublic = (name: string) => (allNames ? allNames.has(name) : !pyHidden(name));
+
+  const pyFunction = (
+    node: SyntaxNode,
+    container: string | null,
+    decorators: string[],
+  ): Declaration | null => {
+    const name = child(node, "VariableName");
+    if (!name) return null;
+    const short = code.slice(name.from, name.to);
+    const isStatic = decorators.some((decorator) => decorator === "staticmethod" || decorator === "classmethod");
+    const returnsNode = children(node, (type) => type === "TypeDef").find((candidate) =>
+      code.slice(candidate.from, candidate.to).startsWith("->"),
+    );
+    return {
+      kind: container ? "method" : "function",
+      name: container ? `${container}.${short}` : short,
+      container,
+      params: pyParams(node, code, container !== null && !isStatic),
+      returns: returnsNode ? normalize(code.slice(returnsNode.from, returnsNode.to).replace(/^->\s*/, "")) : null,
+      visibility: "public",
+      static: isStatic,
+      flags: child(node, "async") ? "async" : "",
+      text: null,
+      line: line(name.from),
+      members: 0,
+    };
+  };
+
+  const pyAssign = (node: SyntaxNode, container: string | null): Declaration | null => {
+    const name = child(node, "VariableName");
+    if (!name) return null;
+    const short = code.slice(name.from, name.to);
+    if (short === "__all__") return null;
+    const typeDef = child(node, "TypeDef");
+    const assign = child(node, "AssignOp");
+    return {
+      kind: container ? "property" : "const",
+      name: container ? `${container}.${short}` : short,
+      container,
+      params: null,
+      returns: typeDef ? normalize(code.slice(typeDef.from, typeDef.to).replace(/^:\s*/, "")) : null,
+      visibility: "public",
+      static: false,
+      text: assign ? normalize(code.slice(assign.to, node.to)) : null,
+      line: line(name.from),
+      members: 0,
+    };
+  };
+
+  const handle = (node: SyntaxNode, container: string | null, decorators: string[]): void => {
+    // __all__ governs the module's names; inside a class, only the underscore convention speaks.
+    const visible = (short: string) => (container === null ? isPublic(short) : !pyHidden(short));
+    if (node.name === "DecoratedStatement") {
+      const pending = children(node, (type) => type === "Decorator").map((decorator) =>
+        normalize(code.slice(decorator.from + 1, decorator.to)),
+      );
+      for (let inner = node.firstChild; inner; inner = inner.nextSibling) {
+        if (inner.name !== "Decorator") handle(inner, container, pending);
+      }
+    } else if (node.name === "FunctionDefinition") {
+      const declaration = pyFunction(node, container, decorators);
+      if (declaration && visible(declaration.name.slice((container?.length ?? -1) + 1))) declarations.push(declaration);
+    } else if (node.name === "ClassDefinition" && container === null) {
+      const name = child(node, "VariableName");
+      if (!name) return;
+      const className = code.slice(name.from, name.to);
+      if (!isPublic(className)) return;
+      const before = declarations.length;
+      const body = child(node, "Body");
+      for (let member = body?.firstChild ?? null; member; member = member.nextSibling) {
+        handle(member, className, []);
+      }
+      declarations.push({
+        kind: "class",
+        name: className,
+        container: null,
+        params: null,
+        returns: null,
+        visibility: "public",
+        static: false,
+        text: null,
+        line: line(name.from),
+        members: declarations.length - before,
+      });
+    } else if (node.name === "AssignStatement") {
+      const declaration = pyAssign(node, container);
+      if (declaration && visible(declaration.name.slice((container?.length ?? -1) + 1))) declarations.push(declaration);
+    }
+  };
+
+  for (let top = tree.topNode.firstChild; top; top = top.nextSibling) handle(top, null, []);
+  return declarations;
+}
+
+// ---------------------------------------------------------------- Rust extraction
+
+/** Only a plain `pub` is the world's surface; pub(crate) stays home. */
+function rustIsPub(node: SyntaxNode, code: string): boolean {
+  const vis = child(node, "Vis");
+  return vis !== null && code.slice(vis.from, vis.to) === "pub";
+}
+
+function rustTypeAfter(node: SyntaxNode, after: number, code: string): string | null {
+  for (let current = node.firstChild; current; current = current.nextSibling) {
+    if (current.from >= after && current.name.includes("Type")) {
+      return normalize(code.slice(current.from, current.to));
+    }
+  }
+  return null;
+}
+
+function rustParams(callable: SyntaxNode, code: string): Param[] {
+  const list = child(callable, "ParamList");
+  if (!list) return [];
+  const params: Param[] = [];
+  for (let node = list.firstChild; node; node = node.nextSibling) {
+    if (node.name === "SelfParameter") {
+      // &self vs &mut self binds callers: it compares like any other type.
+      const text = normalize(code.slice(node.from, node.to));
+      params.push({ text, type: text, optional: false, variadic: false, default: "" });
+    } else if (node.name === "Parameter") {
+      const text = normalize(code.slice(node.from, node.to));
+      const colon = text.indexOf(":");
+      params.push({
+        text,
+        type: colon === -1 ? text : normalize(text.slice(colon + 1)),
+        optional: false,
+        variadic: false,
+        default: "",
+      });
+    }
+  }
+  return params;
+}
+
+function rustFlags(item: SyntaxNode, code: string): string {
+  const flags: string[] = [];
+  for (const keyword of ["async", "unsafe", "const"]) {
+    if (child(item, keyword)) flags.push(keyword);
+  }
+  const generics = child(item, "TypeParamList");
+  if (generics) flags.push(normalize(code.slice(generics.from, generics.to)));
+  return flags.join(" ");
+}
+
+const RUST_TEXT_ITEMS: Record<string, Declaration["kind"]> = {
+  StructItem: "class",
+  EnumItem: "enum",
+  TraitItem: "trait",
+  TypeItem: "type",
+};
+
+function rustExtract(tree: Tree, code: string): Declaration[] {
+  const line = lineIndex(code);
+  const declarations: Declaration[] = [];
+
+  const rustFunction = (item: SyntaxNode, container: string | null): void => {
+    const name = child(item, "BoundIdentifier");
+    if (!name) return;
+    const list = child(item, "ParamList");
+    declarations.push({
+      kind: container ? "method" : "function",
+      name: container ? `${container}::${code.slice(name.from, name.to)}` : code.slice(name.from, name.to),
+      container,
+      params: rustParams(item, code),
+      returns: rustTypeAfter(item, list?.to ?? name.to, code),
+      visibility: "public",
+      static: false,
+      flags: rustFlags(item, code),
+      text: null,
+      line: line(name.from),
+      members: 0,
+    });
+  };
+
+  for (let item = tree.topNode.firstChild; item; item = item.nextSibling) {
+    if (item.name === "FunctionItem" && rustIsPub(item, code)) {
+      rustFunction(item, null);
+    } else if (RUST_TEXT_ITEMS[item.name] && rustIsPub(item, code)) {
+      const name = child(item, "TypeIdentifier");
+      if (!name) continue;
+      const list = child(item, "FieldDeclarationList") ?? child(item, "DeclarationList");
+      const visible = list
+        ? children(list, (type) => type === "FieldDeclaration" || type === "FunctionItem").filter(
+            (member) => member.name === "FunctionItem" || rustIsPub(member, code),
+          ).length
+        : 0;
+      declarations.push({
+        kind: RUST_TEXT_ITEMS[item.name],
+        name: code.slice(name.from, name.to),
+        container: null,
+        params: null,
+        returns: null,
+        visibility: "public",
+        static: false,
+        text: normalize(code.slice(item.from, item.to)),
+        line: line(name.from),
+        members: visible,
+      });
+    } else if ((item.name === "ConstItem" || item.name === "StaticItem") && rustIsPub(item, code)) {
+      const name = child(item, "BoundIdentifier");
+      if (!name) continue;
+      const equals = code.indexOf("=", name.to);
+      declarations.push({
+        kind: "const",
+        name: code.slice(name.from, name.to),
+        container: null,
+        params: null,
+        returns: rustTypeAfter(item, name.to, code),
+        visibility: "public",
+        static: false,
+        text: equals === -1 ? null : normalize(code.slice(equals + 1, item.to).replace(/;\s*$/, "")),
+        line: line(name.from),
+        members: 0,
+      });
+    } else if (item.name === "ImplItem" && !child(item, "for")) {
+      // Inherent impls only: a trait impl's surface is the trait's.
+      const target = child(item, "TypeIdentifier");
+      const list = child(item, "DeclarationList");
+      if (!target || !list) continue;
+      const container = code.slice(target.from, target.to);
+      for (const member of children(list, (type) => type === "FunctionItem")) {
+        if (rustIsPub(member, code)) rustFunction(member, container);
+      }
+    }
+  }
+  return declarations;
+}
+
+// ---------------------------------------------------------------- Go extraction
+
+const goIsPublic = (name: string) => /^[A-Z]/.test(name);
+
+/** `(a, b int)` declares two parameters; an unnamed one is its type alone. */
+function goParams(list: SyntaxNode | null, code: string): Param[] {
+  if (!list) return [];
+  const params: Param[] = [];
+  for (const parameter of children(list, (type) => type === "Parameter")) {
+    const names = children(parameter, (type) => type === "DefName").map((node) => code.slice(node.from, node.to));
+    const variadic = code.slice(parameter.from, parameter.to).includes("...");
+    const lastName = children(parameter, (type) => type === "DefName").pop();
+    const type = normalize(
+      code.slice(lastName ? lastName.to : parameter.from, parameter.to).replace(/^[\s,]*/, "").replace(/\.\.\./, ""),
+    );
+    for (const name of names.length > 0 ? names : [""]) {
+      params.push({
+        text: normalize(`${name} ${variadic ? "..." : ""}${type}`),
+        type,
+        optional: variadic,
+        variadic,
+        default: "",
+      });
+    }
+  }
+  return params;
+}
+
+/** Whatever follows the parameter list before the body: one type or a tuple. */
+function goResult(params: SyntaxNode, code: string): string | null {
+  for (let current = params.nextSibling; current; current = current.nextSibling) {
+    if (current.name === "Block") return null;
+    if (current.name === "Parameters" || current.name.includes("Type") || current.name === "TypeName") {
+      return normalize(code.slice(current.from, current.to));
+    }
+  }
+  return null;
+}
+
+function goExtract(tree: Tree, code: string): Declaration[] {
+  const line = lineIndex(code);
+  const declarations: Declaration[] = [];
+
+  for (let decl = tree.topNode.firstChild; decl; decl = decl.nextSibling) {
+    if (decl.name === "FunctionDecl") {
+      const name = child(decl, "DefName");
+      if (!name || !goIsPublic(code.slice(name.from, name.to))) continue;
+      const params = child(decl, "Parameters");
+      declarations.push({
+        kind: "function",
+        name: code.slice(name.from, name.to),
+        container: null,
+        params: goParams(params, code),
+        returns: params ? goResult(params, code) : null,
+        visibility: "public",
+        static: false,
+        text: null,
+        line: line(name.from),
+        members: 0,
+      });
+    } else if (decl.name === "MethodDecl") {
+      // func (i *Invoice) Total(...): the receiver is the first Parameters.
+      const name = child(decl, "FieldName");
+      if (!name || !goIsPublic(code.slice(name.from, name.to))) continue;
+      const lists = children(decl, (type) => type === "Parameters");
+      const receiver = lists[0] ? child(lists[0], "Parameter") : null;
+      const pointer = receiver ? child(receiver, "PointerType") : null;
+      const receiverType = receiver ? child(pointer ?? receiver, "TypeName") : null;
+      if (!receiverType) continue;
+      const container = code.slice(receiverType.from, receiverType.to);
+      declarations.push({
+        kind: "method",
+        name: `${container}::${code.slice(name.from, name.to)}`,
+        container,
+        params: goParams(lists[1] ?? null, code),
+        returns: lists[1] ? goResult(lists[1], code) : null,
+        visibility: "public",
+        static: false,
+        text: null,
+        line: line(name.from),
+        members: 0,
+      });
+    } else if (decl.name === "TypeDecl") {
+      for (const spec of children(decl, (type) => type === "TypeSpec")) {
+        const name = child(spec, "DefName");
+        if (!name || !goIsPublic(code.slice(name.from, name.to))) continue;
+        const struct = child(spec, "StructType");
+        const iface = child(spec, "InterfaceType");
+        const body = struct ?? iface;
+        const visible = body
+          ? descendants(body, "FieldName").filter((fieldName) => goIsPublic(code.slice(fieldName.from, fieldName.to)))
+              .length
+          : 0;
+        declarations.push({
+          kind: struct ? "class" : iface ? "interface" : "type",
+          name: code.slice(name.from, name.to),
+          container: null,
+          params: null,
+          returns: null,
+          visibility: "public",
+          static: false,
+          text: normalize(code.slice(spec.from, spec.to)),
+          line: line(name.from),
+          members: visible,
+        });
+      }
+    } else if (decl.name === "ConstDecl" || decl.name === "VarDecl") {
+      for (const spec of children(decl, (type) => type === "ConstSpec" || type === "VarSpec")) {
+        const equals = code.slice(spec.from, spec.to).indexOf("=");
+        const typeName = child(spec, "TypeName");
+        for (const name of children(spec, (type) => type === "DefName")) {
+          const short = code.slice(name.from, name.to);
+          if (!goIsPublic(short)) continue;
+          declarations.push({
+            kind: "const",
+            name: short,
+            container: null,
+            params: null,
+            returns: typeName ? normalize(code.slice(typeName.from, typeName.to)) : null,
+            visibility: "public",
+            static: false,
+            text: equals === -1 ? null : normalize(code.slice(spec.from + equals + 1, spec.to)),
+            line: line(name.from),
+            members: 0,
+          });
+        }
+      }
+    }
+  }
+  return declarations;
+}
+
 // ---------------------------------------------------------------- extraction
 
 export async function extractDeclarations(path: string, code: string): Promise<Declaration[] | null> {
@@ -524,7 +974,11 @@ export async function extractDeclarations(path: string, code: string): Promise<D
   const tree = parser.parse(code);
   // A file the grammar can't read cleanly gets no verdict: nothing is invented.
   if (hasErrors(tree)) return null;
-  return grammar === "php" ? phpExtract(tree, code) : tsExtract(tree, code);
+  if (grammar === "php") return phpExtract(tree, code);
+  if (grammar === "py") return pyExtract(tree, code);
+  if (grammar === "rs") return rustExtract(tree, code);
+  if (grammar === "go") return goExtract(tree, code);
+  return tsExtract(tree, code);
 }
 
 // ---------------------------------------------------------------- display
@@ -532,7 +986,9 @@ export async function extractDeclarations(path: string, code: string): Promise<D
 /** The declaration as the view prints it: `protected static name(params): type`. */
 export function formatDeclaration(declaration: Declaration): string {
   const prefix =
-    (declaration.visibility === "protected" ? "protected " : "") + (declaration.static ? "static " : "");
+    (declaration.visibility === "protected" ? "protected " : "") +
+    (declaration.static ? "static " : "") +
+    (declaration.flags ? `${declaration.flags} ` : "");
   const short = declaration.container ? declaration.name.slice(declaration.container.length + 1).replace(/^[.:]+/, "") : declaration.name;
   if (declaration.params !== null) {
     const params = declaration.params.map((parameter) => parameter.text).join(", ");
@@ -582,6 +1038,7 @@ function compareDeclarations(before: Declaration, after: Declaration): Verdict {
   if (before.visibility === "public" && after.visibility === "protected") return "broken";
   if (before.visibility === "protected" && after.visibility === "public") verdict = "widened";
   if (before.static !== after.static) return "broken";
+  if ((before.flags ?? "") !== (after.flags ?? "")) return "broken";
   if (before.params !== null || after.params !== null) {
     if ((before.returns ?? "") !== (after.returns ?? "")) return "broken";
     verdict = worst(verdict, compareParams(before.params ?? [], after.params ?? []));
@@ -610,6 +1067,7 @@ const shape = (declaration: Declaration) =>
     declaration.container ?? "",
     declaration.visibility,
     declaration.static,
+    declaration.flags ?? "",
     declaration.returns ?? "",
     declaration.params?.map((parameter) => `${parameter.type}|${parameter.optional}|${parameter.variadic}|${parameter.default}`).join(",") ?? "",
     declaration.text ?? "",
