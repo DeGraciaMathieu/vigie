@@ -52,7 +52,6 @@ const fr = {
   // top bar and settings
   openFolder: "Ouvrir un dossier",
   goToFile: "Aller au fichier",
-  readOnly: "Lecture seule",
   settings: "Réglages",
   theme: "Thème",
   dark: "Sombre",
@@ -88,6 +87,7 @@ const fr = {
   tagline: "Ne lisez plus le code, observez-le.",
   recent: "Récents",
   startWithFirstChange: "Commencer par le premier changement",
+  welcomeSurface: "Voir la surface de la branche",
   changedOnBranch: (count: number, branch: string, base: string | null) =>
     `${s(count, "fichier")} ${count > 1 ? "modifiés" : "modifié"} sur ${branch} depuis ${base ?? "la base"}.`,
   noChangeOnBranch: (branch: string) => `Aucun changement sur ${branch}.`,
@@ -174,6 +174,8 @@ const fr = {
   surfaceScope:
     "Contrats : les déclarations publiques des fichiers PHP, TypeScript/JavaScript, Python, Rust et Go modifiés, comparées telles qu'écrites, jamais résolues. Dépendances : composer.json, package.json, Cargo.toml, go.mod et pyproject.toml.",
   surfaceOpenManifest: (path: string) => `Ouvrir ${path}`,
+  surfaceSection: "Vue de branche",
+  surfaceDetailsOption: "Contrats et dépendances",
   depAdded: "nouvelle",
   depRemoved: "retirée",
   depUpdated: "version",
@@ -215,9 +217,8 @@ const fr = {
   markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
   // branch bulletin (statistics view)
   bulletinTitle: "Le bulletin",
-  bulletinNumbersTitle: "Les chiffres",
   bulletinToggleNumbers: "voir les chiffres",
-  bulletinTogglePhrases: "voir le bulletin",
+  bulletinEmpty: "Aucun fichier de la branche n'est noté.",
   bulletinFocus: (file: string, cc: number, lloc: number, mi: number | null): BulletinSpan[] => [
     { text: file, tone: "file" },
     { text: " " },
@@ -373,7 +374,6 @@ const fr = {
 const en: typeof fr = {
   openFolder: "Open folder",
   goToFile: "Go to file",
-  readOnly: "Read only",
   settings: "Settings",
   theme: "Theme",
   dark: "Dark",
@@ -405,6 +405,7 @@ const en: typeof fr = {
   tagline: "Stop reading code. Watch it.",
   recent: "Recent",
   startWithFirstChange: "Start with the first change",
+  welcomeSurface: "See the branch surface",
   changedOnBranch: (count, branch, base) => `${s(count, "file")} changed on ${branch} since ${base ?? "the base"}.`,
   noChangeOnBranch: (branch) => `No changes on ${branch}.`,
   welcomeHint: "Or pick a file on the left, or:",
@@ -484,6 +485,8 @@ const en: typeof fr = {
   surfaceScope:
     "Contracts: the public declarations of the changed PHP, TypeScript/JavaScript, Python, Rust and Go files, compared as written, never resolved. Dependencies: composer.json, package.json, Cargo.toml, go.mod and pyproject.toml.",
   surfaceOpenManifest: (path) => `Open ${path}`,
+  surfaceSection: "Branch view",
+  surfaceDetailsOption: "Contracts and dependencies",
   depAdded: "new",
   depRemoved: "removed",
   depUpdated: "version",
@@ -524,9 +527,8 @@ const en: typeof fr = {
   markBrokenTitle: "Broken contract in this file: its dependents are suspect",
   markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
   bulletinTitle: "The bulletin",
-  bulletinNumbersTitle: "The numbers",
   bulletinToggleNumbers: "see the numbers",
-  bulletinTogglePhrases: "see the bulletin",
+  bulletinEmpty: "No branch file is scored.",
   bulletinFocus: (file, cc, lloc, mi) => [
     { text: file, tone: "file" },
     { text: " " },

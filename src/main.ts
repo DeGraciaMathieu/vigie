@@ -17,6 +17,7 @@ const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
 const THEME_KEY = "vigie.theme";
 const ORIGINAL_KEY = "vigie.showOriginal";
+const SURFACE_DETAILS_KEY = "vigie.surfaceDetails";
 const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
 // ---------------------------------------------------------------- layout
@@ -26,7 +27,6 @@ const icon = (path: string, size = 16) =>
 
 const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
@@ -55,7 +55,6 @@ const statsButton = withIcon(
   h("button", { class: "button ghost", title: t.statsTitle, "aria-pressed": "false" }, t.statsTab),
   icon(ICONS.chart, 14),
 );
-const readOnlyBadge = withIcon(h("div", { class: "badge" }, t.readOnly), icon(ICONS.lock, 12));
 const settingsButton = withIcon(
   h("button", { class: "icon-button", title: t.settings, "aria-label": t.settings, "aria-haspopup": "menu", "aria-expanded": "false" }),
   icon(ICONS.settings, 16),
@@ -69,6 +68,11 @@ const languageButtons: Record<Language, HTMLButtonElement> = {
   en: h("button", { class: "settings-option", role: "menuitemradio", lang: "en" }, "English"),
   fr: h("button", { class: "settings-option", role: "menuitemradio", lang: "fr" }, "Français"),
 };
+const surfaceDetailsButton = h(
+  "button",
+  { class: "settings-option", role: "menuitemcheckbox" },
+  t.surfaceDetailsOption,
+);
 const settingsMenu = h(
   "div",
   { class: "settings-menu", role: "menu", hidden: true },
@@ -78,6 +82,8 @@ const settingsMenu = h(
   h("div", { class: "settings-label" }, t.languageLabel),
   languageButtons.en,
   languageButtons.fr,
+  h("div", { class: "settings-label" }, t.surfaceSection),
+  surfaceDetailsButton,
 );
 const settings = h("div", { class: "settings" }, settingsButton, settingsMenu);
 
@@ -118,20 +124,19 @@ const sidebar = h(
 const resizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: t.resize });
 
 const tabBar = h("div", { class: "tabbar", role: "tablist" });
-// The branch tab lives beside the file tabs but outside the viewer's tab bar,
-// which the viewer rebuilds as it pleases.
-const branchTabLabel = h("span", { class: "branch-tab-label" });
-const branchTabCount = h("span", { class: "tab-count", hidden: true });
-const branchTabButton = withIcon(
+// The branch chip in the top bar is the Surface trigger: click the branch,
+// see what the branch changes. The tab row stays purely open files.
+const branchChipLabel = h("span", { class: "workspace-branch-label" });
+const branchChipCount = h("span", { class: "tab-count", hidden: true });
+const branchChipButton = withIcon(
   h(
     "button",
-    { class: "branch-tab", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
-    branchTabLabel,
-    branchTabCount,
+    { class: "workspace-branch", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
+    branchChipLabel,
+    branchChipCount,
   ),
   icon(ICONS.branch, 13),
 );
-const tabsRow = h("div", { class: "tabs-row" }, branchTabButton, tabBar);
 const breadcrumb = h("div", { class: "breadcrumb" });
 const reloadFileButton = withIcon(
   h("button", { class: "icon-button", title: t.reloadFileTitle, "aria-label": t.reloadFileLabel }),
@@ -166,11 +171,11 @@ const statusLeft = h("div", { class: "status-left" });
 const statusRight = h("div", { class: "status-right" });
 const statusBar = h("footer", { class: "statusbar" }, statusLeft, statusRight);
 
-const main = h("main", { class: "main" }, tabsRow, pathBar, editorHost, statsHost, surfaceHost, welcome, statusBar);
+const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, statsHost, surfaceHost, welcome, statusBar);
 const app = h(
   "div",
   { class: "app" },
-  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, statsButton, h("div", { class: "spacer" }), readOnlyBadge, settings),
+  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, statsButton, h("div", { class: "spacer" }), settings),
   h("div", { class: "body" }, sidebar, resizer, main),
 );
 document.querySelector("#app")!.append(app);
@@ -214,6 +219,16 @@ let surfaceContracts: ContractAnalysis | null = null;
 let surfaceContractsError: string | undefined;
 /** Incoming coupling per file, once the risk scores arrived. */
 let surfaceDependents: Map<string, number> | null = null;
+/** The scores behind the surface's bulletin; null while they compute. */
+let surfaceScores: RiskScore[] | null = null;
+/** The settings flag: contracts and dependencies under the bulletin (off by default). */
+let surfaceDetails = ((): boolean => {
+  try {
+    return localStorage.getItem(SURFACE_DETAILS_KEY) === "true";
+  } catch {
+    return false;
+  }
+})();
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -238,6 +253,7 @@ const statsView = new StatsView(statsHost, {
 const surfaceView = new SurfaceView(surfaceHost, {
   onOpen: (path, line) => void openFile(path, line === undefined ? undefined : { line }),
   onClose: () => closeSurface(),
+  onNumbers: () => openStats(),
 });
 const changesPanel = new ChangesPanel(changesContainer, {
   onOpen: (path) => openFile(path),
@@ -272,6 +288,7 @@ async function openWorkspace(path: string): Promise<boolean> {
   workspaceLabel.replaceChildren(
     h("span", { class: "workspace-name" }, workspace.name),
     h("span", { class: "workspace-root" }, workspace.root),
+    branchChipButton,
   );
   document.title = `${workspace.name} — Vigie`;
   viewer.closeAll();
@@ -344,9 +361,7 @@ async function loadSurface(): Promise<void> {
   changesPanel.setSurface(new Map());
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
-  branchTabButton.hidden = !visible;
-  branchTabLabel.textContent = data?.branch ?? "";
-  branchTabCount.hidden = true;
+  branchChipCount.hidden = true;
   if (!visible && surfaceOpen) closeSurface();
   if (surfaceOpen) renderSurface();
   if (!visible || !data?.mergeBase) {
@@ -358,8 +373,8 @@ async function loadSurface(): Promise<void> {
   // The two sides load on their own; the view and the badge follow each arrival.
   const refresh = () => {
     const count = (surfaceDependencies?.length ?? 0) + (surfaceContracts?.contracts.length ?? 0);
-    branchTabCount.hidden = count === 0;
-    branchTabCount.textContent = String(count);
+    branchChipCount.hidden = count === 0;
+    branchChipCount.textContent = String(count);
     if (surfaceOpen) renderSurface();
   };
   void api.dependencySurface().then(
@@ -403,9 +418,11 @@ async function loadRisk(): Promise<void> {
   const token = ++riskToken;
   riskScores = [];
   surfaceDependents = null;
+  surfaceScores = null;
   changesPanel.setRisk(new RiskIndex());
   tree.setRisk(new RiskIndex());
   if (statsOpen) renderStats();
+  if (surfaceOpen) renderSurface();
   if (!workspace) return;
   try {
     const scores = await api.riskScores();
@@ -415,12 +432,17 @@ async function loadRisk(): Promise<void> {
       changesPanel.setRisk(risk);
       tree.setRisk(risk);
       if (statsOpen) renderStats();
-      // The surface weighs its contracts by incoming coupling once it is known.
+      // The surface weighs its contracts by coupling, and its bulletin by everything.
       surfaceDependents = new Map(scores.map((score) => [score.file, score.afferent]));
+      surfaceScores = scores;
       if (surfaceOpen) renderSurface();
     }
   } catch {
-    // Risk is a bonus: without it the list simply stays in folder order.
+    // Risk is a bonus: the lists stay in folder order, the bulletin says so.
+    if (token === riskToken) {
+      surfaceScores = [];
+      if (surfaceOpen) renderSurface();
+    }
   }
 }
 
@@ -506,6 +528,8 @@ function renderSurface(): void {
     contracts: surfaceContracts,
     contractError: surfaceContractsError,
     dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
+    scores: surfaceScores,
+    details: surfaceDetails,
   });
 }
 
@@ -515,8 +539,8 @@ function openSurface(): void {
   statsButton.setAttribute("aria-pressed", "false");
   statsHost.hidden = true;
   surfaceOpen = true;
-  branchTabButton.classList.add("active");
-  branchTabButton.setAttribute("aria-pressed", "true");
+  branchChipButton.classList.add("active");
+  branchChipButton.setAttribute("aria-pressed", "true");
   renderSurface();
   surfaceHost.hidden = false;
   editorHost.hidden = true;
@@ -526,8 +550,8 @@ function openSurface(): void {
 
 function hideSurface(): void {
   surfaceOpen = false;
-  branchTabButton.classList.remove("active");
-  branchTabButton.setAttribute("aria-pressed", "false");
+  branchChipButton.classList.remove("active");
+  branchChipButton.setAttribute("aria-pressed", "false");
   surfaceHost.hidden = true;
 }
 
@@ -620,12 +644,9 @@ function renderChangeNav(): void {
 }
 
 function renderBranch(): void {
-  workspaceLabel.querySelector(".workspace-branch")?.remove();
   const data = changes.data;
-  if (!data?.isRepo || !data.branch) return;
-  workspaceLabel.append(
-    withIcon(h("span", { class: "workspace-branch", title: `Branche ${data.branch}` }, data.branch), icon(ICONS.branch, 13)),
-  );
+  branchChipButton.hidden = !data?.isRepo || !data.branch;
+  branchChipLabel.textContent = data?.branch ?? "";
 }
 
 function renderStatus(tab: Tab | null): void {
@@ -693,6 +714,12 @@ function renderWelcome(): void {
     });
   }
   const data = changes.data;
+  // The surface is the branch's front page: the welcome offers it first-class.
+  let surfaceButton: HTMLButtonElement | null = null;
+  if (data?.isRepo && data.branch && changes.size > 0) {
+    surfaceButton = h("button", { class: "button" }, t.welcomeSurface);
+    surfaceButton.addEventListener("click", () => openSurface());
+  }
   welcome.replaceChildren(
     h(
       "div",
@@ -707,7 +734,7 @@ function renderWelcome(): void {
               : t.noChangeOnBranch(data.branch),
           )
         : null,
-      start,
+      start || surfaceButton ? h("div", { class: "welcome-actions" }, start, surfaceButton) : null,
       h("p", { class: "welcome-hint" }, t.welcomeHint),
       h(
         "div",
@@ -804,7 +831,7 @@ statsButton.addEventListener("click", () => {
   if (statsOpen) closeStats();
   else openStats();
 });
-branchTabButton.addEventListener("click", () => {
+branchChipButton.addEventListener("click", () => {
   if (surfaceOpen) closeSurface();
   else openSurface();
 });
@@ -841,6 +868,16 @@ themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
 languageButtons.en.addEventListener("click", () => chooseLanguage("en"));
 languageButtons.fr.addEventListener("click", () => chooseLanguage("fr"));
+surfaceDetailsButton.addEventListener("click", () => {
+  surfaceDetails = !surfaceDetails;
+  surfaceDetailsButton.setAttribute("aria-checked", String(surfaceDetails));
+  try {
+    localStorage.setItem(SURFACE_DETAILS_KEY, String(surfaceDetails));
+  } catch {
+    // storage unavailable: the choice only lasts for this session
+  }
+  if (surfaceOpen) renderSurface();
+});
 // Coming back to Vigie rereads Git and the displayed file: the agent may have run in the meantime.
 let refreshing = false;
 void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -906,6 +943,7 @@ resizer.addEventListener("pointerdown", (event) => {
 applyTheme(loadTheme());
 document.documentElement.lang = language;
 for (const [name, button] of Object.entries(languageButtons)) button.setAttribute("aria-checked", String(name === language));
+surfaceDetailsButton.setAttribute("aria-checked", String(surfaceDetails));
 try {
   setShowOriginal(localStorage.getItem(ORIGINAL_KEY) === "true");
 } catch {
