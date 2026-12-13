@@ -180,7 +180,7 @@ const fr = {
   depUpdated: "version",
   depDev: "dev",
   surfaceContracts: "Contrats",
-  contractBroken: "cassé",
+  contractBroken: "cassant",
   contractDefault: "défaut",
   contractWidened: "élargi",
   contractNew: "nouveau",
@@ -195,7 +195,7 @@ const fr = {
   contractsSummary: (analyzed: number, unreadable: number) =>
     `${s(analyzed, "fichier analysé", "fichiers analysés")}${unreadable > 0 ? ` · ${s(unreadable, "illisible")} par la grammaire` : ""}`,
   dependentsCount: (count: number) => s(count, "dépendant"),
-  chipBroken: "cassés",
+  chipBroken: "cassants",
   chipDefault: "défauts",
   chipRenamed: "renommés ?",
   chipWidened: "élargis",
@@ -212,7 +212,7 @@ const fr = {
             ? s(count, "constante")
             : s(count, "membre"),
   noteExhaustive: "les match exhaustifs sont concernés",
-  markBrokenTitle: "Contrat cassé sur ce fichier : ses dépendants sont suspects",
+  markBrokenTitle: "Contrat cassant sur ce fichier : ses dépendants sont à vérifier",
   markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
   // branch bulletin (statistics view)
   bulletinTitle: "Le bulletin",
@@ -305,16 +305,16 @@ const fr = {
   bulletinButton: "Bulletin",
   beaconOkWord: "Rien à signaler",
   beaconWatchWord: "À relire",
-  beaconBreakWord: "Ça casse",
+  beaconBreakWord: "Cassant",
   beaconPendingWord: "Lecture en cours",
   beaconPending: "Les instruments lisent encore…",
   beaconOk: (count: number) => `${s(count, "fichier analysé", "fichiers analysés")} — rien que les instruments voient.`,
   beaconBreak: (broken: number, critical: number, reach: number | null) => {
     const parts = [
-      ...(broken > 0 ? [s(broken, "contrat cassé", "contrats cassés")] : []),
+      ...(broken > 0 ? [s(broken, "contrat cassant", "contrats cassants")] : []),
       ...(critical > 0 ? [s(critical, "régression qualité critique", "régressions qualité critiques")] : []),
     ];
-    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "fichier dépendant concerné", "fichiers dépendants concernés")}` : "";
+    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "fichier dépendant à vérifier", "fichiers dépendants à vérifier")}` : "";
     return `${enumerate(parts, "et")}${spread}.`;
   },
   beaconWatch: (defaults: number, hotspots: number, medium: number, moved: number) => {
@@ -324,7 +324,7 @@ const fr = {
       ...(medium > 0 ? [s(medium, "régression qualité", "régressions qualité")] : []),
       ...(moved > 0 ? [s(moved, "mouvement de dépendance", "mouvements de dépendance")] : []),
     ];
-    return `${enumerate(parts, "et")} — rien ne casse.`;
+    return `${enumerate(parts, "et")} — rien de cassant.`;
   },
   // statistics view
   statsTab: "Statistiques",
@@ -515,7 +515,7 @@ const en: typeof fr = {
   depUpdated: "version",
   depDev: "dev",
   surfaceContracts: "Contracts",
-  contractBroken: "broken",
+  contractBroken: "breaking",
   contractDefault: "default",
   contractWidened: "widened",
   contractNew: "new",
@@ -530,7 +530,7 @@ const en: typeof fr = {
   contractsSummary: (analyzed, unreadable) =>
     `${s(analyzed, "file analyzed", "files analyzed")}${unreadable > 0 ? ` · ${s(unreadable, "unreadable")} by the grammar` : ""}`,
   dependentsCount: (count) => s(count, "dependent"),
-  chipBroken: "broken",
+  chipBroken: "breaking",
   chipDefault: "default",
   chipRenamed: "renamed?",
   chipWidened: "widened",
@@ -547,7 +547,7 @@ const en: typeof fr = {
             ? s(count, "constant")
             : s(count, "member"),
   noteExhaustive: "exhaustive matches are affected",
-  markBrokenTitle: "Broken contract in this file: its dependents are suspect",
+  markBrokenTitle: "Breaking contract in this file: its dependents are worth checking",
   markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
   bulletinTitle: "The bulletin",
   bulletinToggleNumbers: "see the numbers",
@@ -638,16 +638,16 @@ const en: typeof fr = {
   bulletinButton: "Bulletin",
   beaconOkWord: "Nothing to report",
   beaconWatchWord: "Worth a read",
-  beaconBreakWord: "It breaks",
+  beaconBreakWord: "Breaking",
   beaconPendingWord: "Still reading",
   beaconPending: "The instruments are still reading…",
   beaconOk: (count) => `${s(count, "file analyzed", "files analyzed")} — nothing the instruments see.`,
   beaconBreak: (broken, critical, reach) => {
     const parts = [
-      ...(broken > 0 ? [s(broken, "broken contract")] : []),
+      ...(broken > 0 ? [s(broken, "breaking contract")] : []),
       ...(critical > 0 ? [s(critical, "critical quality regression")] : []),
     ];
-    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "dependent file")} affected` : "";
+    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "dependent file")} to check` : "";
     return `${enumerate(parts, "and")}${spread}.`;
   },
   beaconWatch: (defaults, hotspots, medium, moved) => {
@@ -657,7 +657,7 @@ const en: typeof fr = {
       ...(medium > 0 ? [s(medium, "quality regression")] : []),
       ...(moved > 0 ? [s(moved, "dependency move")] : []),
     ];
-    return `${enumerate(parts, "and")} — nothing breaks.`;
+    return `${enumerate(parts, "and")} — nothing breaking.`;
   },
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
