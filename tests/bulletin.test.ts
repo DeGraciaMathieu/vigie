@@ -1,12 +1,12 @@
 /**
  * The branch bulletin: the Statistics table said as sentences — deterministic
  * silhouettes, one color per sentence, and the counted rest that licenses not
- * reading further. The beacon judges, the maintainability grains show.
+ * reading further; and the maintainability grains of the terrain.
  * Templates run in English here (the test locale).
  */
 import { expect, it } from "vitest";
-import { bandOf, branchBeacon, branchMaintainability, buildBulletin, phraseText } from "../src/bulletin";
-import { contractAnalysis, contractChange, dependencyChange, maintainabilityDrop, review, riskScore } from "./fixtures";
+import { bandOf, branchMaintainability, buildBulletin, phraseText } from "../src/bulletin";
+import { maintainabilityDrop, review, riskScore } from "./fixtures";
 
 const branch = [
   riskScore({ file: "app/Channels/DiscordWebhookChannel.php", score: 51, hotspot: 1, cyclomatic: 40, maxCyclomatic: 40, lloc: 60, maintainability: 53, afferent: 1, maxAfferent: 50 }),
@@ -65,92 +65,6 @@ it("a branch with nothing remarkable is one sentence, in the singular when it mu
   expect(buildBulletin([branch[0], branch[branch.length - 1]]).map(phraseText)[1]).toBe(
     "Nothing more to say about the other file.",
   );
-});
-
-// ---------------------------------------------------------------- the beacon
-
-it("stays silent while an instrument still reads, then answers in a quarter second", () => {
-  expect(branchBeacon(null, contractAnalysis([]), [], null)).toBeNull();
-  expect(branchBeacon([], null, [], null)).toBeNull();
-  const ok = branchBeacon(branch.slice(-2), contractAnalysis([]), [], null)!;
-  expect(ok.state).toBe("ok");
-  expect(ok.reason).toBe("2 files analyzed — nothing the instruments see.");
-});
-
-it("breaks on a broken contract, and says its reach through the coupling", () => {
-  const beacon = branchBeacon(
-    branch,
-    contractAnalysis([contractChange(), contractChange({ name: "Invoice::tax" })]),
-    [],
-    null,
-    (path) => (path === "app/Models/Invoice.php" ? 9 : 0),
-  )!;
-  expect(beacon.state).toBe("break");
-  expect(beacon.reason).toBe("2 breaking contracts — 9 dependent files to check.");
-});
-
-it("watches when nothing breaks but the instruments saw something", () => {
-  const beacon = branchBeacon(
-    branch,
-    contractAnalysis([contractChange({ kind: "default" })]),
-    [dependencyChange()],
-    null,
-  )!;
-  expect(beacon.state).toBe("watch");
-  // One changed default, one hotspot (DiscordWebhookChannel), one dependency move.
-  expect(beacon.reason).toBe("1 changed default, 1 hotspot and 1 dependency move — nothing breaking.");
-});
-
-it("a dev or version-only dependency move does not light the beacon", () => {
-  const calm = branch.slice(-1);
-  const beacon = branchBeacon(
-    calm,
-    contractAnalysis([]),
-    [dependencyChange({ dev: true }), dependencyChange({ kind: "updated", before: "^1", after: "^1.2" })],
-    null,
-  )!;
-  expect(beacon.state).toBe("ok");
-});
-
-it("the beacon carries its culprits, widest reach first", () => {
-  const beacon = branchBeacon(
-    branch,
-    contractAnalysis([
-      contractChange({ name: "Leaf::a", file: "app/Leaf.php", cause: "removed" }),
-      contractChange({ name: "Invoice::total", file: "app/Models/Invoice.php", cause: "type" }),
-    ]),
-    [],
-    null,
-    (path) => (path === "app/Models/Invoice.php" ? 9 : 0),
-  )!;
-  expect(beacon.culprits.map((culprit) => [culprit.name, culprit.cause, culprit.dependents])).toEqual([
-    ["Invoice::total", "type", 9],
-    ["Leaf::a", "removed", 0],
-  ]);
-});
-
-it("an amber beacon names the changed defaults only; a green one names nobody", () => {
-  const watch = branchBeacon(
-    branch,
-    contractAnalysis([contractChange({ kind: "default", name: "Money::format", cause: "default" })]),
-    [],
-    null,
-  )!;
-  expect(watch.culprits.map((culprit) => culprit.name)).toEqual(["Money::format"]);
-  const ok = branchBeacon(branch.slice(-1), contractAnalysis([]), [], null)!;
-  expect(ok.culprits).toEqual([]);
-});
-
-it("a sharp maintainability drop lights the beacon and is named with its values", () => {
-  const sharp = { ...maintainabilityDrop(), file: "app/Repo.php", before: 91, after: 72 };
-  const beacon = branchBeacon(branch, contractAnalysis([]), [], review([sharp, maintainabilityDrop()]))!;
-  expect(beacon.state).toBe("break");
-  expect(beacon.reason).toBe("2 sharp maintainability drops.");
-  // Widest drop first.
-  expect(beacon.culprits.map((culprit) => [culprit.name, culprit.cause, culprit.values])).toEqual([
-    ["DiscordWebhookChannel.php", "mi-drop", { before: 96, after: 53 }],
-    ["Repo.php", "mi-drop", { before: 91, after: 72 }],
-  ]);
 });
 
 // ---------------------------------------------------------------- maintainability

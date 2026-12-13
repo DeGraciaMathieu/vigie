@@ -1,6 +1,5 @@
-import type { DependencyChange, Review, ReviewFinding, RiskScore } from "./api";
+import type { Review, RiskScore } from "./api";
 import { basename } from "./dom";
-import type { Cause, ContractAnalysis, ContractChange } from "./declarations";
 import { t, type BulletinSpan } from "./i18n";
 
 /**
@@ -23,12 +22,12 @@ export interface Phrase {
   pillLevel: "high" | "medium" | "low";
 }
 
-type Silhouette = "focus" | "pivot" | "contract" | "rest";
+export type Silhouette = "focus" | "pivot" | "contract" | "rest";
 
 const clamp = (score: RiskScore) => Math.round(Math.min(100, Math.max(0, score.score)));
 
-/** First match wins, heaviest silhouette first. */
-function silhouette(score: RiskScore): Silhouette {
+/** First match wins, heaviest silhouette first. The terrain of the signal reads it too. */
+export function silhouette(score: RiskScore): Silhouette {
   if (score.hotspot >= 0.66) return "focus";
   if (score.afferent >= Math.max(3, score.maxAfferent / 2)) return "pivot";
   if (score.lloc <= 5 && score.afferent >= 3) return "contract";
@@ -84,116 +83,6 @@ export function buildBulletin(branch: RiskScore[]): Phrase[] {
 
 /** The sentence as plain text, for titles and tests. */
 export const phraseText = (entry: Phrase): string => entry.spans.map((span) => span.text).join("");
-
-// ---------------------------------------------------------------- the beacon
-
-/**
- * The quarter-second answer to "is the branch ok?". Never a composite score:
- * the beacon is the worst of named signals, each one a rule the app already
- * applies — and it says what the instruments see, never "the code is good".
- */
-export interface Beacon {
-  state: "ok" | "watch" | "break";
-  reason: string;
-  /** What lights a red or amber beacon: declarations, then sharp quality drops. */
-  culprits: Culprit[];
-}
-
-/** Why a sharp quality regression lights the beacon. */
-export type RegressionCause = "mi-drop" | "cc-rise" | "quality";
-
-/** A culprit the beacon names: what changed, where, and how far it reaches or falls. */
-export interface Culprit {
-  name: string;
-  file: string;
-  /** null for a removed declaration or a whole-file regression: the file opens at its top. */
-  line: number | null;
-  cause: Cause | RegressionCause | null;
-  dependents: number | null;
-  /** For a regression: the value before the branch and after it. */
-  values: { before: number; after: number } | null;
-}
-
-function contractCulprits(contracts: ContractChange[], dependents?: (path: string) => number | null): Culprit[] {
-  return contracts
-    .map((contract) => ({
-      name: contract.name,
-      file: contract.file,
-      line: contract.line,
-      cause: contract.cause,
-      dependents: dependents ? dependents(contract.file) : null,
-      values: null,
-    }))
-    .sort((a, b) => (b.dependents ?? -1) - (a.dependents ?? -1) || a.name.localeCompare(b.name));
-}
-
-const regressionCause = (finding: ReviewFinding): RegressionCause =>
-  finding.rule === "maintainability-regression"
-    ? "mi-drop"
-    : finding.rule.startsWith("complexity") || finding.rule === "new-complex-function"
-      ? "cc-rise"
-      : "quality";
-
-/** The sharp regressions, widest movement first. */
-function regressionCulprits(findings: ReviewFinding[]): Culprit[] {
-  const movement = (culprit: Culprit) =>
-    culprit.values ? Math.abs(culprit.values.before - culprit.values.after) : 0;
-  return findings
-    .map((finding) => ({
-      name: finding.subject ?? basename(finding.file),
-      file: finding.file,
-      line: finding.line,
-      cause: regressionCause(finding),
-      dependents: null,
-      values:
-        finding.before !== null && finding.after !== null
-          ? { before: Math.round(finding.before), after: Math.round(finding.after) }
-          : null,
-    }))
-    .sort((a, b) => movement(b) - movement(a) || a.name.localeCompare(b.name));
-}
-
-export function branchBeacon(
-  scores: RiskScore[] | null,
-  contracts: ContractAnalysis | null,
-  dependencies: DependencyChange[] | null,
-  review: Review | null,
-  dependents?: (path: string) => number | null,
-): Beacon | null {
-  // Still reading: no verdict is invented while an instrument is silent.
-  if (scores === null || contracts === null || dependencies === null) return null;
-  const branch = scores.filter((score) => score.onBranch);
-
-  const broken = contracts.contracts.filter((contract) => contract.kind === "broken");
-  const sharp = review?.regressions.filter((finding) => finding.severity === "high") ?? [];
-  if (broken.length + sharp.length > 0) {
-    const files = [...new Set(broken.map((contract) => contract.file))];
-    const reach = dependents
-      ? files.reduce((sum, file) => sum + Math.max(0, dependents(file) ?? 0), 0)
-      : null;
-    const drops = sharp.filter((finding) => regressionCause(finding) === "mi-drop").length;
-    return {
-      state: "break",
-      reason: t.beaconBreak(broken.length, drops, sharp.length - drops, reach),
-      culprits: [...contractCulprits(broken, dependents), ...regressionCulprits(sharp)],
-    };
-  }
-
-  const changedDefaults = contracts.contracts.filter((contract) => contract.kind === "default");
-  const defaults = changedDefaults.length;
-  const hotspots = branch.filter((score) => score.hotspot >= 0.66).length;
-  const medium = review?.regressions.filter((finding) => finding.severity === "medium").length ?? 0;
-  const moved = dependencies.filter((dependency) => !dependency.dev && dependency.kind !== "updated").length;
-  if (defaults + hotspots + medium + moved > 0) {
-    return {
-      state: "watch",
-      reason: t.beaconWatch(defaults, hotspots, medium, moved),
-      culprits: contractCulprits(changedDefaults, dependents),
-    };
-  }
-
-  return { state: "ok", reason: t.beaconOk(branch.length), culprits: [] };
-}
 
 // ---------------------------------------------------------------- maintainability
 

@@ -279,26 +279,69 @@ const fr = {
     "mi-drop": "maintenabilité en chute",
     "cc-rise": "complexité en hausse",
     quality: "régression qualité",
+    "dep-added": "nouvelle dépendance",
+    "dep-removed": "dépendance retirée",
   } as Record<string, string>,
-  beaconOk: (count: number) => `${s(count, "fichier analysé", "fichiers analysés")} — rien que les instruments voient.`,
-  beaconBreak: (broken: number, drops: number, sharp: number, reach: number | null) => {
-    const parts = [
-      ...(broken > 0 ? [s(broken, "contrat cassant", "contrats cassants")] : []),
-      ...(drops > 0 ? [s(drops, "forte chute de maintenabilité", "fortes chutes de maintenabilité")] : []),
-      ...(sharp > 0 ? [s(sharp, "forte régression qualité", "fortes régressions qualité")] : []),
-    ];
-    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "fichier dépendant à vérifier", "fichiers dépendants à vérifier")}` : "";
-    return `${enumerate(parts, "et")}${spread}.`;
-  },
-  beaconWatch: (defaults: number, hotspots: number, medium: number, moved: number) => {
-    const parts = [
-      ...(defaults > 0 ? [s(defaults, "défaut changé", "défauts changés")] : []),
-      ...(hotspots > 0 ? [s(hotspots, "foyer")] : []),
-      ...(medium > 0 ? [s(medium, "régression qualité", "régressions qualité")] : []),
-      ...(moved > 0 ? [s(moved, "mouvement de dépendance", "mouvements de dépendance")] : []),
-    ];
-    return `${enumerate(parts, "et")} — rien de cassant.`;
-  },
+  // the signal, the events, the terrain
+  eventsTitle: "Événements",
+  eventsSubtitle: "ce que la branche a fait",
+  eventsEmpty: "Aucun événement.",
+  terrainTitle: "Terrain",
+  terrainSubtitle: "où est le danger",
+  terrainTag: {
+    foyer: "foyer",
+    pivot: "pivot",
+    contrat: "contrat",
+    calme: "calme",
+  } as Record<string, string>,
+  eventTag: {
+    broken: "cassant",
+    default: "défaut",
+    drop: "chute",
+    regression: "régression",
+  } as Record<string, string>,
+  terrainPhrase: {
+    foyer: "déjà le foyer de la branche",
+    pivot: "le pivot du projet",
+    contrat: "un contrat du projet",
+    calme: "un fichier calme",
+  } as Record<string, string>,
+  signalBroken: (name: string, cause: string, file: string, terrain: string, reach: number): BulletinSpan[] => [
+    { text: name, tone: "file" },
+    { text: ` devient cassant (${cause}) sur ` },
+    { text: file, tone: "file" },
+    { text: `, ${fr.terrainPhrase[terrain]}${reach > 0 ? ` — ${s(reach, "fichier dépendant à vérifier", "fichiers dépendants à vérifier")}` : ""}.` },
+  ],
+  signalDefault: (name: string, file: string, terrain: string, reach: number): BulletinSpan[] => [
+    { text: name, tone: "file" },
+    { text: " change de valeur par défaut sur " },
+    { text: file, tone: "file" },
+    { text: `, ${fr.terrainPhrase[terrain]}${reach > 0 ? ` — ${s(reach, "fichier en dépend", "fichiers en dépendent")}` : ""}.` },
+  ],
+  signalDrop: (file: string, terrain: string, points: number): BulletinSpan[] => [
+    { text: file, tone: "file" },
+    { text: `, ${fr.terrainPhrase[terrain]}, perd ${s(points, "point", "points")} de maintenabilité.` },
+  ],
+  signalRegression: (name: string, cause: string, file: string, terrain: string): BulletinSpan[] => [
+    { text: name, tone: "file" },
+    { text: ` (${cause}) sur ` },
+    { text: file, tone: "file" },
+    { text: `, ${fr.terrainPhrase[terrain]}.` },
+  ],
+  signalDependency: (name: string, added: boolean): BulletinSpan[] => [
+    { text: name, tone: "file" },
+    { text: added ? " entre dans les dépendances." : " sort des dépendances." },
+  ],
+  signalOthers: (count: number): BulletinSpan[] => [
+    { text: ` ${count} ${count > 1 ? "autres événements" : "autre événement"}.` },
+  ],
+  signalTouched: (file: string, terrain: string): BulletinSpan[] => [
+    { text: file, tone: "file" },
+    { text: `, ${fr.terrainPhrase[terrain]}, est touché par la branche — sans événement.` },
+  ],
+  signalNone: (count: number): BulletinSpan[] => [
+    { text: `Aucun événement, aucun terrain dangereux : rien que les instruments voient sur ${s(count, "fichier", "fichiers")}.` },
+  ],
   // maintainability landscape
   miTitle: "Maintenabilité",
   miGrain: (file: string, mi: number, before: number | null) =>
@@ -594,26 +637,56 @@ const en: typeof fr = {
     "mi-drop": "maintainability drops",
     "cc-rise": "complexity rises",
     quality: "quality regression",
+    "dep-added": "new dependency",
+    "dep-removed": "dependency removed",
   },
-  beaconOk: (count) => `${s(count, "file analyzed", "files analyzed")} — nothing the instruments see.`,
-  beaconBreak: (broken, drops, sharp, reach) => {
-    const parts = [
-      ...(broken > 0 ? [s(broken, "breaking contract")] : []),
-      ...(drops > 0 ? [s(drops, "sharp maintainability drop")] : []),
-      ...(sharp > 0 ? [s(sharp, "sharp quality regression")] : []),
-    ];
-    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "dependent file")} to check` : "";
-    return `${enumerate(parts, "and")}${spread}.`;
+  eventsTitle: "Events",
+  eventsSubtitle: "what the branch did",
+  eventsEmpty: "No event.",
+  terrainTitle: "Terrain",
+  terrainSubtitle: "where the danger is",
+  terrainTag: { foyer: "hotspot", pivot: "pivot", contrat: "contract", calme: "calm" },
+  eventTag: { broken: "breaking", default: "default", drop: "drop", regression: "regression" },
+  terrainPhrase: {
+    foyer: "already the branch's hotspot",
+    pivot: "the project's pivot",
+    contrat: "one of the project's contracts",
+    calme: "a calm file",
   },
-  beaconWatch: (defaults, hotspots, medium, moved) => {
-    const parts = [
-      ...(defaults > 0 ? [s(defaults, "changed default")] : []),
-      ...(hotspots > 0 ? [s(hotspots, "hotspot")] : []),
-      ...(medium > 0 ? [s(medium, "quality regression")] : []),
-      ...(moved > 0 ? [s(moved, "dependency move")] : []),
-    ];
-    return `${enumerate(parts, "and")} — nothing breaking.`;
-  },
+  signalBroken: (name, cause, file, terrain, reach) => [
+    { text: name, tone: "file" },
+    { text: ` becomes breaking (${cause}) on ` },
+    { text: file, tone: "file" },
+    { text: `, ${en.terrainPhrase[terrain]}${reach > 0 ? ` — ${s(reach, "dependent file")} to check` : ""}.` },
+  ],
+  signalDefault: (name, file, terrain, reach) => [
+    { text: name, tone: "file" },
+    { text: " changes its default value on " },
+    { text: file, tone: "file" },
+    { text: `, ${en.terrainPhrase[terrain]}${reach > 0 ? ` — ${s(reach, "file depends", "files depend")} on it` : ""}.` },
+  ],
+  signalDrop: (file, terrain, points) => [
+    { text: file, tone: "file" },
+    { text: `, ${en.terrainPhrase[terrain]}, loses ${s(points, "point")} of maintainability.` },
+  ],
+  signalRegression: (name, cause, file, terrain) => [
+    { text: name, tone: "file" },
+    { text: ` (${cause}) on ` },
+    { text: file, tone: "file" },
+    { text: `, ${en.terrainPhrase[terrain]}.` },
+  ],
+  signalDependency: (name, added) => [
+    { text: name, tone: "file" },
+    { text: added ? " joins the dependencies." : " leaves the dependencies." },
+  ],
+  signalOthers: (count) => [{ text: ` ${count} other ${count > 1 ? "events" : "event"}.` }],
+  signalTouched: (file, terrain) => [
+    { text: file, tone: "file" },
+    { text: `, ${en.terrainPhrase[terrain]}, is touched by the branch — without an event.` },
+  ],
+  signalNone: (count) => [
+    { text: `No event, no dangerous ground: nothing the instruments see across ${s(count, "file")}.` },
+  ],
   miTitle: "Maintainability",
   miGrain: (file, mi, before) => `${file} — MI ${Math.round(mi)}${before !== null ? ` (${Math.round(before)} before the branch)` : ""}`,
   miBand: {

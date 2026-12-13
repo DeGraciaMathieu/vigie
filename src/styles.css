@@ -2048,9 +2048,9 @@ th.stats-cell-num {
   background: var(--text-faint);
 }
 
-.beacon-dot-ok { background: var(--accent); }
-.beacon-dot-watch { background: var(--highlight); }
-.beacon-dot-break { background: var(--gutter-deleted-mark); }
+.beacon-dot-none { background: var(--accent); }
+.beacon-dot-weak { background: var(--highlight); }
+.beacon-dot-strong { background: var(--gutter-deleted-mark); }
 
 .button.active {
   border-color: var(--accent);
@@ -2077,12 +2077,12 @@ th.stats-cell-num {
   box-shadow: 0 0 22px -5px currentColor;
 }
 
-.beacon-ok .beacon-lamp,
-.beacon-ok .beacon-word { color: var(--accent); }
-.beacon-watch .beacon-lamp,
-.beacon-watch .beacon-word { color: var(--highlight); }
-.beacon-break .beacon-lamp,
-.beacon-break .beacon-word { color: var(--gutter-deleted-mark); }
+.beacon-none .beacon-lamp,
+.beacon-none .beacon-word { color: var(--accent); }
+.beacon-weak .beacon-lamp,
+.beacon-weak .beacon-word { color: var(--highlight); }
+.beacon-strong .beacon-lamp,
+.beacon-strong .beacon-word { color: var(--gutter-deleted-mark); }
 
 .beacon-pending .beacon-lamp {
   background: var(--bg-hover);
@@ -2524,34 +2524,6 @@ th.stats-cell-num {
   min-width: 0;
 }
 
-.beacon-culprits {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.beacon-culprit {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  padding: 5px 8px;
-  margin-left: -8px;
-  color: var(--text-soft);
-  font-size: 12.5px;
-}
-
-.beacon-culprit:hover {
-  background: var(--bg-hover);
-}
-
 .beacon-culprit-name {
   flex: none;
   font-family: var(--mono);
@@ -2646,4 +2618,92 @@ th.stats-cell-num {
 /* A file the branch made harder to maintain: circled in the color of what spreads. */
 .mi-grain.dropped {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--deleted);
+}
+
+
+/* ---------------------------------------------------------------- events and terrain */
+
+/* Each block says which question it answers, in the same line as its title. */
+.block-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.block-head h3 {
+  margin: 0;
+}
+
+.block-subtitle {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.block-head .stats-toggle {
+  margin-left: auto;
+}
+
+.event-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 6px;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.event-row:first-of-type {
+  border-top: 0;
+}
+
+.event-row:hover {
+  background: var(--bg-hover);
+}
+
+/* A weak event stays legible but steps back: the strong ones lead. */
+.event-weak .beacon-culprit-name {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.event-weak .beacon-culprit-reach {
+  color: var(--text-muted);
+}
+
+/* The ground an event happened on: dangerous ground in amber, calm ground neutral. */
+.terrain-tag,
+.event-tag {
+  flex: none;
+  font-size: 10.5px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.terrain-tag.danger {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+/* A terrain sentence the branch acted on: the event that touched it. */
+.event-tag {
+  margin-left: auto;
+  align-self: center;
+  border-color: color-mix(in srgb, var(--deleted) 35%, transparent);
+  background: color-mix(in srgb, var(--deleted) 10%, transparent);
+  color: var(--deleted);
+}
+
+.terrain-card .mi-landscape {
+  margin: 4px 0 10px;
 }
