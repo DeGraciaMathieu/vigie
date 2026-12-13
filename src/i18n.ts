@@ -87,6 +87,7 @@ const fr = {
   tagline: "Ne lisez plus le code, observez-le.",
   recent: "Récents",
   startWithFirstChange: "Commencer par le premier changement",
+  welcomeSurface: "Voir la surface de la branche",
   changedOnBranch: (count: number, branch: string, base: string | null) =>
     `${s(count, "fichier")} ${count > 1 ? "modifiés" : "modifié"} sur ${branch} depuis ${base ?? "la base"}.`,
   noChangeOnBranch: (branch: string) => `Aucun changement sur ${branch}.`,
@@ -404,6 +405,7 @@ const en: typeof fr = {
   tagline: "Stop reading code. Watch it.",
   recent: "Recent",
   startWithFirstChange: "Start with the first change",
+  welcomeSurface: "See the branch surface",
   changedOnBranch: (count, branch, base) => `${s(count, "file")} changed on ${branch} since ${base ?? "the base"}.`,
   noChangeOnBranch: (branch) => `No changes on ${branch}.`,
   welcomeHint: "Or pick a file on the left, or:",

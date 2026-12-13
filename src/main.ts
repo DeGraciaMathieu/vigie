@@ -124,20 +124,19 @@ const sidebar = h(
 const resizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: t.resize });
 
 const tabBar = h("div", { class: "tabbar", role: "tablist" });
-// The branch tab lives beside the file tabs but outside the viewer's tab bar,
-// which the viewer rebuilds as it pleases.
-const branchTabLabel = h("span", { class: "branch-tab-label" });
-const branchTabCount = h("span", { class: "tab-count", hidden: true });
-const branchTabButton = withIcon(
+// The branch chip in the top bar is the Surface trigger: click the branch,
+// see what the branch changes. The tab row stays purely open files.
+const branchChipLabel = h("span", { class: "workspace-branch-label" });
+const branchChipCount = h("span", { class: "tab-count", hidden: true });
+const branchChipButton = withIcon(
   h(
     "button",
-    { class: "branch-tab", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
-    branchTabLabel,
-    branchTabCount,
+    { class: "workspace-branch", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
+    branchChipLabel,
+    branchChipCount,
   ),
   icon(ICONS.branch, 13),
 );
-const tabsRow = h("div", { class: "tabs-row" }, branchTabButton, tabBar);
 const breadcrumb = h("div", { class: "breadcrumb" });
 const reloadFileButton = withIcon(
   h("button", { class: "icon-button", title: t.reloadFileTitle, "aria-label": t.reloadFileLabel }),
@@ -172,7 +171,7 @@ const statusLeft = h("div", { class: "status-left" });
 const statusRight = h("div", { class: "status-right" });
 const statusBar = h("footer", { class: "statusbar" }, statusLeft, statusRight);
 
-const main = h("main", { class: "main" }, tabsRow, pathBar, editorHost, statsHost, surfaceHost, welcome, statusBar);
+const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, statsHost, surfaceHost, welcome, statusBar);
 const app = h(
   "div",
   { class: "app" },
@@ -289,6 +288,7 @@ async function openWorkspace(path: string): Promise<boolean> {
   workspaceLabel.replaceChildren(
     h("span", { class: "workspace-name" }, workspace.name),
     h("span", { class: "workspace-root" }, workspace.root),
+    branchChipButton,
   );
   document.title = `${workspace.name} — Vigie`;
   viewer.closeAll();
@@ -361,9 +361,7 @@ async function loadSurface(): Promise<void> {
   changesPanel.setSurface(new Map());
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
-  branchTabButton.hidden = !visible;
-  branchTabLabel.textContent = data?.branch ?? "";
-  branchTabCount.hidden = true;
+  branchChipCount.hidden = true;
   if (!visible && surfaceOpen) closeSurface();
   if (surfaceOpen) renderSurface();
   if (!visible || !data?.mergeBase) {
@@ -375,8 +373,8 @@ async function loadSurface(): Promise<void> {
   // The two sides load on their own; the view and the badge follow each arrival.
   const refresh = () => {
     const count = (surfaceDependencies?.length ?? 0) + (surfaceContracts?.contracts.length ?? 0);
-    branchTabCount.hidden = count === 0;
-    branchTabCount.textContent = String(count);
+    branchChipCount.hidden = count === 0;
+    branchChipCount.textContent = String(count);
     if (surfaceOpen) renderSurface();
   };
   void api.dependencySurface().then(
@@ -541,8 +539,8 @@ function openSurface(): void {
   statsButton.setAttribute("aria-pressed", "false");
   statsHost.hidden = true;
   surfaceOpen = true;
-  branchTabButton.classList.add("active");
-  branchTabButton.setAttribute("aria-pressed", "true");
+  branchChipButton.classList.add("active");
+  branchChipButton.setAttribute("aria-pressed", "true");
   renderSurface();
   surfaceHost.hidden = false;
   editorHost.hidden = true;
@@ -552,8 +550,8 @@ function openSurface(): void {
 
 function hideSurface(): void {
   surfaceOpen = false;
-  branchTabButton.classList.remove("active");
-  branchTabButton.setAttribute("aria-pressed", "false");
+  branchChipButton.classList.remove("active");
+  branchChipButton.setAttribute("aria-pressed", "false");
   surfaceHost.hidden = true;
 }
 
@@ -646,12 +644,9 @@ function renderChangeNav(): void {
 }
 
 function renderBranch(): void {
-  workspaceLabel.querySelector(".workspace-branch")?.remove();
   const data = changes.data;
-  if (!data?.isRepo || !data.branch) return;
-  workspaceLabel.append(
-    withIcon(h("span", { class: "workspace-branch", title: `Branche ${data.branch}` }, data.branch), icon(ICONS.branch, 13)),
-  );
+  branchChipButton.hidden = !data?.isRepo || !data.branch;
+  branchChipLabel.textContent = data?.branch ?? "";
 }
 
 function renderStatus(tab: Tab | null): void {
@@ -719,6 +714,12 @@ function renderWelcome(): void {
     });
   }
   const data = changes.data;
+  // The surface is the branch's front page: the welcome offers it first-class.
+  let surfaceButton: HTMLButtonElement | null = null;
+  if (data?.isRepo && data.branch && changes.size > 0) {
+    surfaceButton = h("button", { class: "button" }, t.welcomeSurface);
+    surfaceButton.addEventListener("click", () => openSurface());
+  }
   welcome.replaceChildren(
     h(
       "div",
@@ -733,7 +734,7 @@ function renderWelcome(): void {
               : t.noChangeOnBranch(data.branch),
           )
         : null,
-      start,
+      start || surfaceButton ? h("div", { class: "welcome-actions" }, start, surfaceButton) : null,
       h("p", { class: "welcome-hint" }, t.welcomeHint),
       h(
         "div",
@@ -830,7 +831,7 @@ statsButton.addEventListener("click", () => {
   if (statsOpen) closeStats();
   else openStats();
 });
-branchTabButton.addEventListener("click", () => {
+branchChipButton.addEventListener("click", () => {
   if (surfaceOpen) closeSurface();
   else openSurface();
 });
