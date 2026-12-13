@@ -4,6 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, type DependencyChange, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
+import { analyzeContracts, type ContractAnalysis } from "./declarations";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
 import { FileTree } from "./tree";
@@ -208,6 +209,9 @@ let surfaceOpen = false;
 /** null while the manifests are being read. */
 let surfaceDependencies: DependencyChange[] | null = null;
 let surfaceError: string | undefined;
+/** null while the changed files' declarations are being read. */
+let surfaceContracts: ContractAnalysis | null = null;
+let surfaceContractsError: string | undefined;
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -230,7 +234,7 @@ const statsView = new StatsView(statsHost, {
   onClose: () => closeStats(),
 });
 const surfaceView = new SurfaceView(surfaceHost, {
-  onOpen: (path) => void openFile(path),
+  onOpen: (path, line) => void openFile(path, line === undefined ? undefined : { line }),
   onClose: () => closeSurface(),
 });
 const changesPanel = new ChangesPanel(changesContainer, {
@@ -326,11 +330,15 @@ async function loadReview(): Promise<void> {
 
 let surfaceToken = 0;
 
-/** What the branch changes for the rest of the project: the manifests' dependencies. */
+const EMPTY_CONTRACTS: ContractAnalysis = { contracts: [], analyzedFiles: 0, unreadableFiles: [], skippedFiles: 0 };
+
+/** What the branch changes for the rest of the project: contracts and dependencies. */
 async function loadSurface(): Promise<void> {
   const token = ++surfaceToken;
   surfaceDependencies = null;
   surfaceError = undefined;
+  surfaceContracts = null;
+  surfaceContractsError = undefined;
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
   branchTabButton.hidden = !visible;
@@ -340,21 +348,48 @@ async function loadSurface(): Promise<void> {
   if (surfaceOpen) renderSurface();
   if (!visible || !data?.mergeBase) {
     surfaceDependencies = [];
+    surfaceContracts = EMPTY_CONTRACTS;
     if (surfaceOpen) renderSurface();
     return;
   }
-  try {
-    const dependencies = await api.dependencySurface();
-    if (token !== surfaceToken) return;
-    surfaceDependencies = dependencies;
-  } catch (error) {
-    if (token !== surfaceToken) return;
-    surfaceDependencies = [];
-    surfaceError = String(error);
-  }
-  branchTabCount.hidden = surfaceDependencies.length === 0;
-  branchTabCount.textContent = String(surfaceDependencies.length);
-  if (surfaceOpen) renderSurface();
+  // The two sides load on their own; the view and the badge follow each arrival.
+  const refresh = () => {
+    const count = (surfaceDependencies?.length ?? 0) + (surfaceContracts?.contracts.length ?? 0);
+    branchTabCount.hidden = count === 0;
+    branchTabCount.textContent = String(count);
+    if (surfaceOpen) renderSurface();
+  };
+  void api.dependencySurface().then(
+    (dependencies) => {
+      if (token !== surfaceToken) return;
+      surfaceDependencies = dependencies;
+      refresh();
+    },
+    (error) => {
+      if (token !== surfaceToken) return;
+      surfaceDependencies = [];
+      surfaceError = String(error);
+      refresh();
+    },
+  );
+  const content = (file: Promise<{ content: string; binary: boolean; tooLarge: boolean }>) =>
+    file.then((read) => (read.binary || read.tooLarge ? null : read.content)).catch(() => null);
+  void analyzeContracts(data.changes, {
+    current: (path) => content(api.readFile(path)),
+    base: (path) => content(api.baseFile(path)),
+  }).then(
+    (analysis) => {
+      if (token !== surfaceToken) return;
+      surfaceContracts = analysis;
+      refresh();
+    },
+    (error) => {
+      if (token !== surfaceToken) return;
+      surfaceContracts = EMPTY_CONTRACTS;
+      surfaceContractsError = String(error);
+      refresh();
+    },
+  );
 }
 
 let riskToken = 0;
@@ -457,7 +492,12 @@ function closeStats(): void {
 // ---------------------------------------------------------------- surface
 
 function renderSurface(): void {
-  surfaceView.render(changes, surfaceDependencies, surfaceError);
+  surfaceView.render(changes, {
+    dependencies: surfaceDependencies,
+    dependencyError: surfaceError,
+    contracts: surfaceContracts,
+    contractError: surfaceContractsError,
+  });
 }
 
 /** The branch surface takes the whole main area, like the statistics. */

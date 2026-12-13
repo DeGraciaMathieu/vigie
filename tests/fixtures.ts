@@ -1,4 +1,5 @@
 import type { DependencyChange, FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "../src/api";
+import type { ContractAnalysis, ContractChange } from "../src/declarations";
 
 /** A file as risk_scores returns it: DiscordWebhookChannel on the branch. */
 export function riskScore(overrides: Partial<RiskScore> = {}): RiskScore {
@@ -71,6 +72,26 @@ export function gitChanges(changes: FileChange[]): GitChanges {
     changes,
     availableBases: ["origin/main"],
   };
+}
+
+/** A broken contract, as analyzeContracts reports it. */
+export function contractChange(overrides: Partial<ContractChange> = {}): ContractChange {
+  return {
+    file: "app/Models/Invoice.php",
+    kind: "broken",
+    name: "Invoice::total",
+    before: "total(): float",
+    after: "total(): Money",
+    note: null,
+    line: 42,
+    inherited: false,
+    members: null,
+    ...overrides,
+  };
+}
+
+export function contractAnalysis(contracts: ContractChange[], overrides: Partial<ContractAnalysis> = {}): ContractAnalysis {
+  return { contracts, analyzedFiles: 3, unreadableFiles: [], skippedFiles: 0, ...overrides };
 }
 
 /** A dependency the branch added, as dependency_surface returns it. */
