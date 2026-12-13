@@ -39,12 +39,6 @@ const BOTTOM = 400;
 /** How many of the branch's riskiest dots carry their name. */
 const LABELED_DOTS = 3;
 
-/** The maintainability bands of the distribution bar, worst first. */
-const MI_BANDS = [40, 65, 85];
-/** One color per band, fixed in both themes (data ink, not chrome). */
-const MI_COLORS = ["#f2a541", "#2a9486", "#3dd6c4", "#7fe6d9"];
-const miBand = (value: number) => MI_BANDS.findIndex((limit) => value < limit) === -1 ? 3 : MI_BANDS.findIndex((limit) => value < limit);
-
 const clampScore = (score: RiskScore) => Math.round(Math.min(100, Math.max(0, score.score)));
 const level = (score: RiskScore) => {
   const value = clampScore(score);
@@ -81,7 +75,6 @@ export class StatsView {
       body = [
         h("p", { class: "stats-summary" }, t.statsSummary(this.branch.length, data.base)),
         h("div", { class: "stats-card" }, this.scatter(scores), h("div", { class: "stats-hint" }, t.statsScatterHint)),
-        this.maintainabilityCard(),
         this.branch.length > 0 ? h("div", { class: "stats-card" }, this.table()) : null,
       ];
     }
@@ -178,55 +171,6 @@ export class StatsView {
       ),
     );
     return plot;
-  }
-
-  /** How the branch's files spread across the maintainability bands. */
-  private maintainabilityCard(): HTMLElement | null {
-    const scored = this.branch
-      .filter((score) => score.maintainability !== null)
-      .map((score) => ({ file: score.file, value: score.maintainability as number }));
-    if (scored.length === 0) return null;
-
-    const counts = [0, 0, 0, 0];
-    for (const { value } of scored) counts[miBand(value)] += 1;
-    const bar = h(
-      "div",
-      { class: "stats-mi-bar", role: "img", "aria-label": counts.map((count, index) => `${t.statsMiBands[index]}: ${count}`).join(" · ") },
-      ...counts.map((count, index) =>
-        count === 0
-          ? null
-          : h(
-              "div",
-              {
-                class: "stats-mi-block",
-                style: `flex: ${count} 1 26px; background: ${MI_COLORS[index]}`,
-                title: `${t.statsMiBands[index]} — ${count}`,
-              },
-              String(count),
-            ),
-      ),
-    );
-    const legend = h(
-      "div",
-      { class: "stats-mi-legend" },
-      ...t.statsMiBands.map((label, index) =>
-        h("span", {}, h("span", { class: "stats-mi-swatch", style: `background: ${MI_COLORS[index]}`, "aria-hidden": "true" }), label),
-      ),
-    );
-    const criticals = scored.filter((entry) => entry.value < MI_BANDS[0]).sort((a, b) => a.value - b.value);
-    const note =
-      criticals.length === 0
-        ? null
-        : h(
-            "div",
-            { class: "stats-mi-note" },
-            t.statsMiCriticalLine,
-            ...criticals.flatMap((entry, index) => [
-              index > 0 ? ", " : null,
-              h("span", { class: "stats-mi-file" }, `${basename(entry.file)} (${Math.round(entry.value)})`),
-            ]),
-          );
-    return h("div", { class: "stats-card" }, h("h3", { class: "stats-card-title" }, t.statsMiTitle(scored.length)), bar, legend, note);
   }
 
   /** The branch's files, riskiest first; a row opens its file. */

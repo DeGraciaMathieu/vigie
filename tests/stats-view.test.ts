@@ -69,24 +69,6 @@ it("each file carries the numbers behind its score", () => {
   expect(cells).toEqual(["src/risky.ts", "80", "42", "106", "130", "3"]);
 });
 
-it("the maintainability bar counts the branch's files per band, worst first", () => {
-  const { container } = renderView(
-    ["src/bad.ts", "src/worse.ts", "src/fine.ts", "src/great.ts"],
-    [
-      riskScore({ file: "src/bad.ts", score: 50, onBranch: true, maintainability: 35 }),
-      riskScore({ file: "src/worse.ts", score: 60, onBranch: true, maintainability: 21 }),
-      riskScore({ file: "src/fine.ts", score: 10, onBranch: true, maintainability: 70 }),
-      riskScore({ file: "src/great.ts", score: 5, onBranch: true, maintainability: 90 }),
-      riskScore({ file: "src/context.ts", score: 0, onBranch: false, maintainability: 10 }),
-    ],
-  );
-  const blocks = [...container.querySelectorAll(".stats-mi-block")].map((block) => block.textContent);
-  expect(blocks).toEqual(["2", "1", "1"]);
-  const note = container.querySelector(".stats-mi-note")?.textContent;
-  expect(note).toContain("worse.ts (21)");
-  expect(note).toContain("bad.ts (35)");
-});
-
 it("without scores yet, the view says they are still computing", () => {
   const { container } = renderView(["src/risky.ts"], []);
   expect(container.textContent).toContain("Scores still computing…");

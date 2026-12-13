@@ -1,5 +1,5 @@
-import type { DependencyChange, RiskScore } from "./api";
-import { buildBulletin, phraseText, type Beacon, type Culprit } from "./bulletin";
+import type { DependencyChange, Review, RiskScore } from "./api";
+import { BANDS, branchMaintainability, buildBulletin, phraseText, type Beacon, type Culprit } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
@@ -37,6 +37,8 @@ export interface SurfaceData {
   details: boolean;
   /** The quarter-second verdict; null while the instruments still read. */
   beacon: Beacon | null;
+  /** ast-metrics' review, for the maintainability card's movement sentence. */
+  review: Review | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -133,6 +135,7 @@ export class SurfaceView {
         h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
         this.beaconCard(surface.beacon),
+        this.maintainabilityLandscape(surface.scores, surface.review),
         this.bulletinCard(surface.scores),
         // The analysis always runs (the sidebar dots and the tab count live on
         // it); the settings flag only decides whether the cards are displayed.
@@ -195,9 +198,11 @@ export class SurfaceView {
           { class: "beacon-culprit", title: t.beaconOpen(culprit.file, culprit.line) },
           h("span", { class: "beacon-culprit-name" }, culprit.name),
           culprit.cause ? h("span", { class: "beacon-culprit-cause" }, t.cause[culprit.cause]) : null,
-          culprit.dependents !== null && culprit.dependents > 0
-            ? h("span", { class: "beacon-culprit-reach" }, t.dependentsCount(culprit.dependents))
-            : null,
+          culprit.values !== null
+            ? h("span", { class: "beacon-culprit-reach" }, `${culprit.values.before} → ${culprit.values.after}`)
+            : culprit.dependents !== null && culprit.dependents > 0
+              ? h("span", { class: "beacon-culprit-reach" }, t.dependentsCount(culprit.dependents))
+              : null,
         );
         row.addEventListener("click", () => this.callbacks.onOpen(culprit.file, culprit.line ?? undefined));
         return h("li", {}, row);
@@ -211,6 +216,35 @@ export class SurfaceView {
       this.renderWith();
     });
     return [list, more];
+  }
+
+  // ---------------------------------------------------------------- maintainability
+
+  /** The landscape: one grain per scored file, worst first, and the counts on the same line. */
+  private maintainabilityLandscape(scores: RiskScore[] | null, review: Review | null): HTMLElement | null {
+    if (scores === null) return null;
+    const landscape = branchMaintainability(scores.filter((score) => score.onBranch), review);
+    if (landscape === null) return null;
+
+    const grains = h("div", { class: "mi-grains", role: "group", "aria-label": t.miTitle });
+    landscape.grains.forEach((grain, index) => {
+      if (index > 0 && landscape.grains[index - 1].band !== grain.band) grains.append(h("span", { class: "mi-grain-gap" }));
+      const label = t.miGrain(grain.file, grain.mi, grain.before);
+      const button = h("button", {
+        class: `mi-grain mi-${grain.band}${grain.before !== null ? " dropped" : ""}`,
+        title: label,
+        "aria-label": label,
+      });
+      button.addEventListener("click", () => this.callbacks.onOpen(grain.file));
+      grains.append(button);
+    });
+    // Best band first in words: the legend reads like a sentence, the grains like a scale.
+    const legend = [...BANDS]
+      .reverse()
+      .filter((band) => landscape.counts[band] > 0)
+      .map((band) => t.miBand[band](landscape.counts[band]))
+      .join(" · ");
+    return h("div", { class: "mi-landscape" }, grains, h("span", { class: "mi-legend" }, legend));
   }
 
   // ---------------------------------------------------------------- bulletin
