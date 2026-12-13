@@ -48,11 +48,11 @@ it("shows the contracts first, as the analysis ordered them, with their verdict"
   expect(chips[1]).toContain("widened");
 });
 
-it("a broken contract shows both signatures, the old one struck through", () => {
+it("a broken contract shows both signatures, stripped of the name the row already says", () => {
   const { container } = renderView(loaded({ contracts: contractAnalysis([contractChange()]) }));
   const row = container.querySelector<HTMLElement>(".surface-row")!;
-  expect(row.querySelector(".surface-before")!.textContent).toBe("total(): float");
-  expect(row.querySelector(".surface-versions")!.textContent).toBe("total(): float → total(): Money");
+  expect(row.querySelector(".surface-before")!.textContent).toBe("(): float");
+  expect(row.querySelector(".surface-versions")!.textContent).toBe("(): float → (): Money");
 });
 
 it("says what happened when the signatures alone don't: removed, definition changed", () => {
@@ -70,18 +70,26 @@ it("says what happened when the signatures alone don't: removed, definition chan
   expect(details[1]).toBe("definition changed");
 });
 
-it("a protected member wears the inherited tag; a new class shows its member count", () => {
+it("a protected widening waits behind the inheritance fold; a new class shows its member count", () => {
   const { container } = renderView(
     loaded({
       contracts: contractAnalysis([
-        contractChange({ kind: "widened", name: "A::warm", inherited: true, before: null, after: "warm(): void" }),
-        contractChange({ kind: "new", name: "RenderEngine", before: null, after: null, members: 4 }),
+        contractChange({ kind: "widened", name: "A::warm", container: "A", inherited: true, before: null, after: "warm(): void" }),
+        contractChange({ kind: "new", name: "RenderEngine", container: null, before: null, after: null, members: 4 }),
       ]),
     }),
   );
-  const rows = [...container.querySelectorAll<HTMLElement>(".surface-row")];
-  expect(rows[0].querySelector(".surface-dev")!.textContent).toBe("inherited");
-  expect(rows[1].textContent).toContain("4 visible members");
+  // Folded by default: the subclasses' surface doesn't crowd the callers'.
+  expect(rowNames(container)).toEqual(["RenderEngine"]);
+  expect(container.textContent).toContain("4 visible members");
+  const toggle = [...container.querySelectorAll<HTMLElement>(".surface-chip")].find((chip) =>
+    chip.textContent!.startsWith("inherited"),
+  )!;
+  expect(toggle.textContent).toBe("inherited 1 · folded");
+  toggle.click();
+  expect(rowNames(container)).toContain("A::warm");
+  const shown = [...container.querySelectorAll<HTMLElement>(".surface-row")].find((row) => row.dataset.name === "A::warm")!;
+  expect(shown.querySelector(".surface-dev")!.textContent).toBe("inherited");
 });
 
 it("once the coupling is known, breaks in pivots outrank breaks in leaves, and say their reach", () => {
@@ -117,6 +125,49 @@ it("without the risk scores, rows keep the analysis order and claim no reach", (
   );
   expect(rowNames(container)).toEqual(["Leaf::a", "Pivot::b"]);
   expect(container.querySelectorAll(".surface-deps").length).toBe(0);
+});
+
+it("two widenings of one class speak as one expandable line", () => {
+  const { container, opened } = renderView(
+    loaded({
+      contracts: contractAnalysis([
+        contractChange({ kind: "widened", name: "Post.excerpt", container: "Post", file: "app/Post.php", before: null, after: "excerpt(length: number = 150): string", line: 61 }),
+        contractChange({ kind: "widened", name: "Post.isDraft", container: "Post", file: "app/Post.php", before: null, after: "isDraft(): boolean", line: 74 }),
+        contractChange({ kind: "widened", name: "User.isStaff", container: "User", file: "app/User.php", before: null, after: "isStaff(): boolean" }),
+      ]),
+    }),
+  );
+  // Post groups (2 members); User keeps its plain row (1 member).
+  expect(rowNames(container)).toEqual(["Post", "User.isStaff"]);
+  const group = container.querySelector<HTMLElement>(".surface-group")!;
+  expect(group.textContent).toContain("2 methods : excerpt, isDraft");
+  group.click();
+  const members = [...container.querySelectorAll<HTMLElement>(".surface-member")];
+  expect(members.map((member) => member.dataset.name)).toEqual(["Post.excerpt", "Post.isDraft"]);
+  // A member row still opens its file at its line; the group row never opens anything.
+  members[0].click();
+  expect(opened).toEqual([["app/Post.php", 61]]);
+});
+
+it("the verdict chips filter the rows, and an empty verdict is disabled", () => {
+  const { container } = renderView(
+    loaded({
+      contracts: contractAnalysis([
+        contractChange(),
+        contractChange({ kind: "widened", name: "User.isStaff", container: "User", before: null, after: "isStaff(): boolean" }),
+      ]),
+    }),
+  );
+  const chip = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>(".surface-chip")].find((candidate) =>
+      candidate.textContent!.startsWith(label),
+    )!;
+  expect(chip("renamed?").disabled).toBe(true);
+  expect(chip("All").textContent).toBe("All 2");
+  chip("broken").click();
+  expect(rowNames(container)).toEqual(["Invoice::total"]);
+  chip("broken").click(); // a second click comes back to everything
+  expect(rowNames(container)).toEqual(["Invoice::total", "User.isStaff"]);
 });
 
 it("a contract row opens its file at the declaration's line", () => {

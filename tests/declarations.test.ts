@@ -362,6 +362,38 @@ it("a removed and an added declaration with the same shape suggest a rename", as
   ]);
 });
 
+it("an enum widens when a case arrives, breaks when one leaves or a value moves", async () => {
+  const base = `enum ReactionType: string { case Like = 'like'; case Fire = 'fire'; }`;
+  const added = await diffPhp(`class X {} ${base}`, `class X {} enum ReactionType: string { case Like = 'like'; case Fire = 'fire'; case Insightful = 'insightful'; }`);
+  expect(added.map((change) => [change.kind, change.name])).toEqual([["widened", "ReactionType::Insightful"]]);
+
+  const removed = await diffPhp(base, `enum ReactionType: string { case Like = 'like'; }`);
+  expect(removed.map((change) => [change.kind, change.note])).toEqual([["broken", "removed"]]);
+
+  const moved = await diffPhp(base, `enum ReactionType: string { case Like = 'like'; case Fire = 'flame'; }`);
+  expect(moved.map((change) => change.kind)).toEqual(["broken"]);
+  expect(moved[0].before).toContain("'fire'");
+  expect(moved[0].after).toContain("'flame'");
+
+  const backing = await diffPhp(base, `enum ReactionType: int { case Like = 'like'; case Fire = 'fire'; }`);
+  expect(backing.map((change) => [change.kind, change.name])).toEqual([["broken", "ReactionType"]]);
+});
+
+it("a new Rust variant widens, with the exhaustive-match warning", async () => {
+  const changes = diffDeclarations(
+    "src/status.rs",
+    await extract("src/status.rs", `pub enum Status { Paid, Draft }`),
+    await extract("src/status.rs", `pub enum Status { Paid, Draft, Overdue }`),
+  );
+  expect(changes.map((change) => [change.kind, change.note])).toEqual([["widened", "exhaustive"]]);
+  const payload = diffDeclarations(
+    "src/status.rs",
+    await extract("src/status.rs", `pub enum Status { Paid(u32) }`),
+    await extract("src/status.rs", `pub enum Status { Paid(u64) }`),
+  );
+  expect(payload.map((change) => change.kind)).toEqual(["broken"]);
+});
+
 it("a changed exported type alias is a broken contract, said as a definition change", async () => {
   const changes = diffDeclarations(
     "src/options.ts",

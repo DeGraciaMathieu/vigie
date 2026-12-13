@@ -9,6 +9,10 @@ import { t } from "./i18n";
  * read before opening any file. Two sections: the contracts the changed files
  * expose (declarations compared as written) and the dependencies the manifests
  * declare. Each row opens its file, at the declaration when it has a line.
+ *
+ * The contracts stay readable at agent-branch volume: filters by verdict,
+ * widened members grouped by class, protected widenings folded away, and
+ * one line per row — the click already opens the file for the full story.
  */
 
 interface Callbacks {
@@ -40,6 +44,7 @@ export function sortDependencies(dependencies: DependencyChange[]): DependencyCh
 }
 
 const CONTRACT_ORDER: Record<ContractChange["kind"], number> = { broken: 0, default: 1, renamed: 2, widened: 3, new: 4 };
+const CONTRACT_KINDS = Object.keys(CONTRACT_ORDER) as ContractChange["kind"][];
 
 /** Verdicts whose weight is their callers: the dependents count shows and sorts them. */
 const CALLER_FACING = new Set<ContractChange["kind"]>(["broken", "default", "renamed"]);
@@ -69,7 +74,33 @@ const CONTRACT_LABEL: Record<ContractChange["kind"], () => string> = {
   new: () => t.contractNew,
 };
 
+const CHIP_LABEL: Record<ContractChange["kind"], () => string> = {
+  broken: () => t.chipBroken,
+  default: () => t.chipDefault,
+  renamed: () => t.chipRenamed,
+  widened: () => t.chipWidened,
+  new: () => t.chipNew,
+};
+
+/** The short name, for de-duplicating "User::isStaff — isStaff(): bool". */
+const shortName = (qualified: string) => qualified.split(/::|\./).pop() ?? qualified;
+
+/** "isStaff(): bool" → "(): bool": the row's name already says the rest. */
+function stripName(signature: string, qualified: string): string {
+  return signature.replace(`${shortName(qualified)}(`, "(");
+}
+
+/** Folded by default: a protected widening is the subclasses' business only. */
+const foldable = (contract: ContractChange) => contract.kind === "widened" && contract.inherited;
+
+const groupKey = (contract: ContractChange) => `${contract.file}|${contract.container}`;
+
 export class SurfaceView {
+  /** Reading preferences, kept across refreshes of the same session. */
+  private filter: ContractChange["kind"] | "all" = "all";
+  private showInherited = false;
+  private readonly openGroups = new Set<string>();
+
   constructor(
     private readonly container: HTMLElement,
     private readonly callbacks: Callbacks,
@@ -79,6 +110,7 @@ export class SurfaceView {
     const closeButton = h("button", { class: "icon-button", title: t.surfaceClose, "aria-label": t.surfaceClose }, "✕");
     closeButton.addEventListener("click", () => this.callbacks.onClose());
 
+    this.renderWith = () => this.render(changes, surface);
     this.container.replaceChildren(
       h(
         "div",
@@ -102,6 +134,8 @@ export class SurfaceView {
     );
   }
 
+  private renderWith: () => void = () => {};
+
   // ---------------------------------------------------------------- contracts
 
   private contractRows(
@@ -119,13 +153,83 @@ export class SurfaceView {
     if (analysis.contracts.length === 0) {
       return [h("p", { class: "surface-message" }, t.contractsEmpty), summary];
     }
-    return [
-      ...sortContracts(analysis.contracts, dependents).map((contract) => this.contractRow(contract, dependents)),
-      summary,
-    ];
+
+    const all = sortContracts(analysis.contracts, dependents);
+    if (this.filter !== "all" && !all.some((contract) => contract.kind === this.filter)) this.filter = "all";
+    const inheritedCount = all.filter(foldable).length;
+    const kept = all
+      .filter((contract) => this.showInherited || !foldable(contract))
+      .filter((contract) => this.filter === "all" || contract.kind === this.filter);
+
+    // Widened members of one class speak together once they are two or more.
+    const groupSizes = new Map<string, number>();
+    for (const contract of kept) {
+      if (contract.kind === "widened" && contract.container !== null) {
+        groupSizes.set(groupKey(contract), (groupSizes.get(groupKey(contract)) ?? 0) + 1);
+      }
+    }
+    const rendered = new Set<string>();
+    const rows: HTMLElement[] = [];
+    for (const contract of kept) {
+      const key = groupKey(contract);
+      const grouped = contract.kind === "widened" && contract.container !== null && (groupSizes.get(key) ?? 0) >= 2;
+      if (!grouped) {
+        rows.push(this.contractRow(contract, dependents));
+        continue;
+      }
+      if (rendered.has(key)) continue;
+      rendered.add(key);
+      const members = kept.filter((other) => groupKey(other) === key && other.kind === "widened");
+      rows.push(this.groupRow(contract, members));
+      if (this.openGroups.has(key)) rows.push(...members.map((member) => this.memberRow(member)));
+    }
+
+    return [this.chipBar(all, inheritedCount), ...rows, summary];
   }
 
-  private contractRow(contract: ContractChange, dependents: SurfaceData["dependents"]): HTMLElement {
+  private chipBar(all: ContractChange[], inheritedCount: number): HTMLElement {
+    const chip = (label: string, count: number, active: boolean, onPick: () => void) => {
+      const button = h(
+        "button",
+        {
+          class: `surface-chip${active ? " active" : ""}${count === 0 ? " zero" : ""}`,
+          "aria-pressed": String(active),
+          disabled: count === 0,
+        },
+        `${label} ${count}`,
+      );
+      button.addEventListener("click", () => {
+        onPick();
+        this.renderWith();
+      });
+      return button;
+    };
+    const bar = h(
+      "div",
+      { class: "surface-chips", role: "group", "aria-label": t.surfaceContracts },
+      chip(t.filterAll, all.length, this.filter === "all", () => (this.filter = "all")),
+      ...CONTRACT_KINDS.map((kind) =>
+        chip(CHIP_LABEL[kind](), all.filter((contract) => contract.kind === kind).length, this.filter === kind, () => {
+          this.filter = this.filter === kind ? "all" : kind;
+        }),
+      ),
+    );
+    if (inheritedCount > 0) {
+      const toggle = h(
+        "button",
+        { class: `surface-chip inherit${this.showInherited ? " active" : ""}`, "aria-pressed": String(this.showInherited) },
+        t.inheritChip(inheritedCount, this.showInherited),
+      );
+      toggle.addEventListener("click", () => {
+        this.showInherited = !this.showInherited;
+        this.renderWith();
+      });
+      bar.append(toggle);
+    }
+    return bar;
+  }
+
+  private contractDetail(contract: ContractChange): HTMLElement {
     const detail = h("span", { class: "surface-versions" });
     if (contract.note === "removed") {
       detail.append(h("span", { class: "surface-before" }, contract.before ?? ""), " · ", t.noteRemoved);
@@ -134,17 +238,27 @@ export class SurfaceView {
     } else if (contract.kind === "renamed") {
       detail.append(h("span", { class: "surface-before" }, contract.before ?? ""), " → ", contract.after ?? "");
     } else if (contract.before !== null && contract.after !== null) {
-      detail.append(h("span", { class: "surface-before" }, contract.before), " → ", contract.after);
+      detail.append(
+        h("span", { class: "surface-before" }, stripName(contract.before, contract.name)),
+        " → ",
+        stripName(contract.after, contract.name),
+      );
     } else if (contract.after !== null) {
-      detail.append(contract.after);
+      detail.append(stripName(contract.after, contract.name));
     } else if (contract.members !== null) {
       detail.append(t.membersCount(contract.members));
     }
+    if (contract.note === "exhaustive") detail.append(` · ${t.noteExhaustive}`);
+    return detail;
+  }
+
+  private contractRow(contract: ContractChange, dependents: SurfaceData["dependents"]): HTMLElement {
+    const detail = this.contractDetail(contract);
     const row = h(
       "button",
       {
         class: "surface-row",
-        title: t.surfaceOpenManifest(contract.file),
+        title: `${detail.textContent} — ${t.surfaceOpenManifest(contract.file)}`,
         "data-name": contract.name,
       },
       h("span", { class: `surface-kind ${contract.kind}` }, CONTRACT_LABEL[contract.kind]()),
@@ -152,6 +266,51 @@ export class SurfaceView {
       detail,
       contract.inherited ? h("span", { class: "surface-dev" }, t.inheritedTag) : null,
       this.where(contract, dependents),
+    );
+    row.addEventListener("click", () => this.callbacks.onOpen(contract.file, contract.line ?? undefined));
+    return row;
+  }
+
+  /** One line for a class whose surface only grew: "Post — 3 méthodes : …". */
+  private groupRow(first: ContractChange, members: ContractChange[]): HTMLElement {
+    const key = groupKey(first);
+    const open = this.openGroups.has(key);
+    const kinds = new Set(members.map((member) => member.member));
+    const label = t.groupCount(members.length, kinds.size === 1 ? (members[0].member ?? "method") : "member");
+    const row = h(
+      "button",
+      {
+        class: `surface-row surface-group${open ? " open" : ""}`,
+        "aria-expanded": String(open),
+        "data-name": first.container ?? "",
+      },
+      h("span", { class: "surface-chevron" }, "▶"),
+      h("span", { class: `surface-kind ${first.kind}` }, CONTRACT_LABEL[first.kind]()),
+      h("span", { class: "surface-name" }, first.container ?? ""),
+      h("span", { class: "surface-versions" }, `${label} : ${members.map((member) => shortName(member.name)).join(", ")}`),
+      h("span", { class: "surface-manifest" }, first.file),
+    );
+    row.addEventListener("click", () => {
+      if (this.openGroups.has(key)) this.openGroups.delete(key);
+      else this.openGroups.add(key);
+      this.renderWith();
+    });
+    return row;
+  }
+
+  private memberRow(contract: ContractChange): HTMLElement {
+    const detail = this.contractDetail(contract);
+    const row = h(
+      "button",
+      {
+        class: "surface-row surface-member",
+        title: `${detail.textContent} — ${t.surfaceOpenManifest(contract.file)}`,
+        "data-name": contract.name,
+      },
+      h("span", { class: "surface-name" }, shortName(contract.name)),
+      detail,
+      contract.inherited ? h("span", { class: "surface-dev" }, t.inheritedTag) : null,
+      h("span", { class: "surface-manifest" }, contract.line === null ? "" : t.qualityLine(contract.line)),
     );
     row.addEventListener("click", () => this.callbacks.onOpen(contract.file, contract.line ?? undefined));
     return row;

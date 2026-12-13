@@ -183,6 +183,23 @@ const fr = {
   contractsSummary: (analyzed: number, unreadable: number) =>
     `${s(analyzed, "fichier analysé", "fichiers analysés")}${unreadable > 0 ? ` · ${s(unreadable, "illisible")} par la grammaire` : ""}`,
   dependentsCount: (count: number) => s(count, "dépendant"),
+  chipBroken: "cassés",
+  chipDefault: "défauts",
+  chipRenamed: "renommés ?",
+  chipWidened: "élargis",
+  chipNew: "nouveaux",
+  inheritChip: (count: number, shown: boolean) => `héritage ${count} · ${shown ? "visible" : "replié"}`,
+  groupCount: (count: number, kind: string) =>
+    kind === "method"
+      ? s(count, "méthode")
+      : kind === "property"
+        ? s(count, "propriété")
+        : kind === "case"
+          ? `${count} cas`
+          : kind === "const"
+            ? s(count, "constante")
+            : s(count, "membre"),
+  noteExhaustive: "les match exhaustifs sont concernés",
   markBrokenTitle: "Contrat cassé sur ce fichier : ses dépendants sont suspects",
   markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
   // statistics view
@@ -388,6 +405,23 @@ const en: typeof fr = {
   contractsSummary: (analyzed, unreadable) =>
     `${s(analyzed, "file analyzed", "files analyzed")}${unreadable > 0 ? ` · ${s(unreadable, "unreadable")} by the grammar` : ""}`,
   dependentsCount: (count) => s(count, "dependent"),
+  chipBroken: "broken",
+  chipDefault: "default",
+  chipRenamed: "renamed?",
+  chipWidened: "widened",
+  chipNew: "new",
+  inheritChip: (count, shown) => `inherited ${count} · ${shown ? "shown" : "folded"}`,
+  groupCount: (count, kind) =>
+    kind === "method"
+      ? s(count, "method")
+      : kind === "property"
+        ? s(count, "property", "properties")
+        : kind === "case"
+          ? s(count, "case")
+          : kind === "const"
+            ? s(count, "constant")
+            : s(count, "member"),
+  noteExhaustive: "exhaustive matches are affected",
   markBrokenTitle: "Broken contract in this file: its dependents are suspect",
   markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
   statsTab: "Statistics",
