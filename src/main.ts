@@ -31,7 +31,6 @@ const RECENT_KEY = "vigie.recent";
 const SIDEBAR_KEY = "vigie.sidebarWidth";
 const THEME_KEY = "vigie.theme";
 const ORIGINAL_KEY = "vigie.showOriginal";
-const SURFACE_DETAILS_KEY = "vigie.surfaceDetails";
 const BASE_KEY = (root: string) => `vigie.base:${root}`;
 
 // ---------------------------------------------------------------- layout
@@ -81,11 +80,6 @@ const languageButtons: Record<Language, HTMLButtonElement> = {
   en: h("button", { class: "settings-option", role: "menuitemradio", lang: "en" }, "English"),
   fr: h("button", { class: "settings-option", role: "menuitemradio", lang: "fr" }, "Français"),
 };
-const surfaceDetailsButton = h(
-  "button",
-  { class: "settings-option", role: "menuitemcheckbox" },
-  t.surfaceDetailsOption,
-);
 const settingsMenu = h(
   "div",
   { class: "settings-menu", role: "menu", hidden: true },
@@ -95,8 +89,6 @@ const settingsMenu = h(
   h("div", { class: "settings-label" }, t.languageLabel),
   languageButtons.en,
   languageButtons.fr,
-  h("div", { class: "settings-label" }, t.surfaceSection),
-  surfaceDetailsButton,
 );
 const settings = h("div", { class: "settings" }, settingsButton, settingsMenu);
 
@@ -224,27 +216,15 @@ let statsOpen = false;
 let surfaceOpen = false;
 /** null while the manifests are being read. */
 let surfaceDependencies: DependencyChange[] | null = null;
-let surfaceError: string | undefined;
 /** null while the changed files' declarations are being read. */
 let surfaceContracts: ContractAnalysis | null = null;
-let surfaceContractsError: string | undefined;
-/** Incoming coupling per file, once the risk scores arrived. */
-let surfaceDependents: Map<string, number> | null = null;
 /** The scores behind the surface's bulletin; null while they compute. */
 let surfaceScores: RiskScore[] | null = null;
 /** Quality regressions, for the beacon; null while unread or unavailable. */
 let surfaceReview: Review | null = null;
-/** The settings flag: contracts and dependencies under the bulletin (off by default). */
 /** The progressive audit of the open branch, and where it is stored (null: no branch to audit). */
 let audit: AuditState = emptyAudit();
 let auditStorageKey: string | null = null;
-let surfaceDetails = ((): boolean => {
-  try {
-    return localStorage.getItem(SURFACE_DETAILS_KEY) === "true";
-  } catch {
-    return false;
-  }
-})();
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -476,13 +456,11 @@ let surfaceToken = 0;
 
 const EMPTY_CONTRACTS: ContractAnalysis = { contracts: [], analyzedFiles: 0, unreadableFiles: [], skippedFiles: 0 };
 
-/** What the branch changes for the rest of the project: contracts and dependencies. */
+/** The contracts and dependencies the branch changes: read for the signal and its events, never shown raw. */
 async function loadSurface(): Promise<void> {
   const token = ++surfaceToken;
   surfaceDependencies = null;
-  surfaceError = undefined;
   surfaceContracts = null;
-  surfaceContractsError = undefined;
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
   bulletinButton.hidden = !visible;
@@ -505,7 +483,7 @@ async function loadSurface(): Promise<void> {
     (error) => {
       if (token !== surfaceToken) return;
       surfaceDependencies = [];
-      surfaceError = String(error);
+      toast(t.surfaceError(error));
       refresh();
     },
   );
@@ -523,7 +501,7 @@ async function loadSurface(): Promise<void> {
     (error) => {
       if (token !== surfaceToken) return;
       surfaceContracts = EMPTY_CONTRACTS;
-      surfaceContractsError = String(error);
+      toast(t.contractsError(error));
       refresh();
     },
   );
@@ -535,7 +513,6 @@ let riskToken = 0;
 async function loadRisk(): Promise<void> {
   const token = ++riskToken;
   riskScores = [];
-  surfaceDependents = null;
   surfaceScores = null;
   changesPanel.setRisk(new RiskIndex());
   tree.setRisk(new RiskIndex());
@@ -550,8 +527,6 @@ async function loadRisk(): Promise<void> {
       changesPanel.setRisk(risk);
       tree.setRisk(risk);
       if (statsOpen) renderStats();
-      // The surface weighs its contracts by coupling, and its bulletin by everything.
-      surfaceDependents = new Map(scores.map((score) => [score.file, score.afferent]));
       surfaceScores = scores;
       updateBeacon();
     }
@@ -640,16 +615,7 @@ function closeStats(): void {
 // ---------------------------------------------------------------- surface
 
 function renderSurface(): void {
-  surfaceView.render(changes, {
-    dependencies: surfaceDependencies,
-    dependencyError: surfaceError,
-    contracts: surfaceContracts,
-    contractError: surfaceContractsError,
-    dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
-    scores: surfaceScores,
-    details: surfaceDetails,
-    signal: currentSignal(),
-  });
+  surfaceView.render(changes, { scores: surfaceScores, signal: currentSignal() });
 }
 
 /** The branch surface takes the whole main area, like the statistics. */
@@ -976,16 +942,6 @@ themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
 languageButtons.en.addEventListener("click", () => chooseLanguage("en"));
 languageButtons.fr.addEventListener("click", () => chooseLanguage("fr"));
-surfaceDetailsButton.addEventListener("click", () => {
-  surfaceDetails = !surfaceDetails;
-  surfaceDetailsButton.setAttribute("aria-checked", String(surfaceDetails));
-  try {
-    localStorage.setItem(SURFACE_DETAILS_KEY, String(surfaceDetails));
-  } catch {
-    // storage unavailable: the choice only lasts for this session
-  }
-  if (surfaceOpen) renderSurface();
-});
 // Coming back to Vigie rereads Git and the displayed file: the agent may have run in the meantime.
 let refreshing = false;
 void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -1056,7 +1012,6 @@ resizer.addEventListener("pointerdown", (event) => {
 applyTheme(loadTheme());
 document.documentElement.lang = language;
 for (const [name, button] of Object.entries(languageButtons)) button.setAttribute("aria-checked", String(name === language));
-surfaceDetailsButton.setAttribute("aria-checked", String(surfaceDetails));
 try {
   setShowOriginal(localStorage.getItem(ORIGINAL_KEY) === "true");
 } catch {

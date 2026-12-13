@@ -1,23 +1,19 @@
 /**
- * The branch surface view, as the user reads it: the contracts the changed
- * files expose, then the manifests' dependency changes, each row opening its
- * file — at the declaration's line when there is one.
+ * The Bulletin page, as the user reads it: the signal, the events the branch
+ * caused, and the terrain it walks — each row opening its file.
  */
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex } from "../src/changes";
 import type { BranchEvent } from "../src/signal";
 import { SurfaceView, type SurfaceData } from "../src/surface";
-import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, riskScore } from "./fixtures";
+import { fileChange, gitChanges, riskScore } from "./fixtures";
 
 beforeEach(() => {
   document.body.innerHTML = "";
 });
 
 const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
-  dependencies: [],
-  contracts: contractAnalysis([]),
   scores: [],
-  details: true,
   signal: { level: "none", reason: [{ text: "nothing the instruments see." }], events: [], acquitted: [] },
   ...surface,
 });
@@ -40,23 +36,14 @@ function renderView(surface: SurfaceData): {
   return { container, opened, numbers: () => numbersClicks };
 }
 
-const rowNames = (container: HTMLElement) =>
-  [...container.querySelectorAll<HTMLElement>(".surface-row")].map((row) => row.dataset.name);
-
 // ---------------------------------------------------------------- bulletin
 
-it("opens with the bulletin, before the contracts; its button leads to the numbers", () => {
+it("is the signal, the events and the terrain, nothing else; the terrain's button leads to the numbers", () => {
   const { container, opened, numbers } = renderView(
-    loaded({
-      scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })],
-      contracts: contractAnalysis([contractChange()]),
-    }),
+    loaded({ scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })] }),
   );
-  // Signal, events, terrain — then, behind the setting, the contracts.
   const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
-  expect(cards[0].classList.contains("events-card")).toBe(true);
-  expect(cards[1].classList.contains("terrain-card")).toBe(true);
-  expect(cards[2].textContent).toContain("Contracts");
+  expect(cards.map((card) => card.className)).toEqual(["surface-card events-card", "surface-card terrain-card"]);
   const phrase = cards[1].querySelector<HTMLElement>(".bulletin-phrase")!;
   expect(phrase.textContent).toContain("concentrates the branch's risk");
   phrase.click();
@@ -88,239 +75,6 @@ it("says when the scores still compute, and when no branch file is scored", () =
   expect(pending.querySelector(".terrain-card")!.textContent).toContain("computing");
   const empty = renderView(loaded({ scores: [riskScore({ onBranch: false })] })).container;
   expect(empty.querySelector(".terrain-card")!.textContent).toContain("No branch file is scored");
-});
-
-// ---------------------------------------------------------------- contracts
-
-it("shows the contracts first, as the analysis ordered them, with their verdict", () => {
-  const { container } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange(),
-        contractChange({ kind: "widened", name: "Invoice::currency", before: null, after: "currency(): string" }),
-      ]),
-      dependencies: [dependencyChange()],
-    }),
-  );
-  expect(rowNames(container)).toEqual(["Invoice::total", "Invoice::currency", "dompdf/dompdf"]);
-  const chips = [...container.querySelectorAll<HTMLElement>(".surface-kind")].map((chip) => chip.className);
-  expect(chips[0]).toContain("broken");
-  expect(chips[1]).toContain("widened");
-});
-
-it("a breaking contract shows both signatures, stripped of the name the row already says", () => {
-  const { container } = renderView(loaded({ contracts: contractAnalysis([contractChange()]) }));
-  const row = container.querySelector<HTMLElement>(".surface-row")!;
-  expect(row.querySelector(".surface-before")!.textContent).toBe("(): float");
-  expect(row.querySelector(".surface-versions")!.textContent).toBe("(): float → (): Money");
-});
-
-it("says what happened when the signatures alone don't: removed, definition changed", () => {
-  const { container } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange({ name: "Invoice::gone", note: "removed", before: "gone(): void", after: null, line: null }),
-        contractChange({ kind: "broken", name: "Options", note: "definition", before: null, after: null }),
-      ]),
-    }),
-  );
-  const details = [...container.querySelectorAll<HTMLElement>(".surface-versions")].map((node) => node.textContent);
-  expect(details[0]).toContain("gone(): void");
-  expect(details[0]).toContain("declaration removed");
-  expect(details[1]).toBe("definition changed");
-});
-
-it("a protected widening waits behind the inheritance fold; a new class shows its member count", () => {
-  const { container } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange({ kind: "widened", name: "A::warm", container: "A", inherited: true, before: null, after: "warm(): void" }),
-        contractChange({ kind: "new", name: "RenderEngine", container: null, before: null, after: null, members: 4 }),
-      ]),
-    }),
-  );
-  // Folded by default: the subclasses' surface doesn't crowd the callers'.
-  expect(rowNames(container)).toEqual(["RenderEngine"]);
-  expect(container.textContent).toContain("4 visible members");
-  const toggle = [...container.querySelectorAll<HTMLElement>(".surface-chip")].find((chip) =>
-    chip.textContent!.startsWith("inherited"),
-  )!;
-  expect(toggle.textContent).toBe("inherited 1 · folded");
-  toggle.click();
-  expect(rowNames(container)).toContain("A::warm");
-  const shown = [...container.querySelectorAll<HTMLElement>(".surface-row")].find((row) => row.dataset.name === "A::warm")!;
-  expect(shown.querySelector(".surface-dev")!.textContent).toBe("inherited");
-});
-
-it("once the coupling is known, breaks in pivots outrank breaks in leaves, and say their reach", () => {
-  const dependents = new Map([
-    ["app/Leaf.php", 0],
-    ["app/Pivot.php", 9],
-    ["app/New.php", 3],
-  ]);
-  const { container } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange({ file: "app/Leaf.php", name: "Leaf::a" }),
-        contractChange({ file: "app/Pivot.php", name: "Pivot::b" }),
-        contractChange({ file: "app/New.php", kind: "new", name: "Fresh", before: null, after: null, members: 2 }),
-      ]),
-      dependents: (path) => dependents.get(path) ?? null,
-    }),
-  );
-  // Severity still wins (new stays last); within breaking, the pivot comes first.
-  expect(rowNames(container)).toEqual(["Pivot::b", "Leaf::a", "Fresh"]);
-  const reach = [...container.querySelectorAll<HTMLElement>(".surface-deps")].map((node) => node.textContent);
-  expect(reach).toEqual(["9 dependents · "]);
-});
-
-it("without the risk scores, rows keep the analysis order and claim no reach", () => {
-  const { container } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange({ file: "app/Leaf.php", name: "Leaf::a" }),
-        contractChange({ file: "app/Pivot.php", name: "Pivot::b" }),
-      ]),
-    }),
-  );
-  expect(rowNames(container)).toEqual(["Leaf::a", "Pivot::b"]);
-  expect(container.querySelectorAll(".surface-deps").length).toBe(0);
-});
-
-it("two widenings of one class speak as one expandable line", () => {
-  const { container, opened } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange({ kind: "widened", name: "Post.excerpt", container: "Post", file: "app/Post.php", before: null, after: "excerpt(length: number = 150): string", line: 61 }),
-        contractChange({ kind: "widened", name: "Post.isDraft", container: "Post", file: "app/Post.php", before: null, after: "isDraft(): boolean", line: 74 }),
-        contractChange({ kind: "widened", name: "User.isStaff", container: "User", file: "app/User.php", before: null, after: "isStaff(): boolean" }),
-      ]),
-    }),
-  );
-  // Post groups (2 members); User keeps its plain row (1 member).
-  expect(rowNames(container)).toEqual(["Post", "User.isStaff"]);
-  const group = container.querySelector<HTMLElement>(".surface-group")!;
-  expect(group.textContent).toContain("2 methods : excerpt, isDraft");
-  group.click();
-  const members = [...container.querySelectorAll<HTMLElement>(".surface-member")];
-  expect(members.map((member) => member.dataset.name)).toEqual(["Post.excerpt", "Post.isDraft"]);
-  // A member row still opens its file at its line; the group row never opens anything.
-  members[0].click();
-  expect(opened).toEqual([["app/Post.php", 61]]);
-});
-
-it("the verdict chips filter the rows, and an empty verdict is disabled", () => {
-  const { container } = renderView(
-    loaded({
-      contracts: contractAnalysis([
-        contractChange(),
-        contractChange({ kind: "widened", name: "User.isStaff", container: "User", before: null, after: "isStaff(): boolean" }),
-      ]),
-    }),
-  );
-  const chip = (label: string) =>
-    [...container.querySelectorAll<HTMLButtonElement>(".surface-chip")].find((candidate) =>
-      candidate.textContent!.startsWith(label),
-    )!;
-  expect(chip("renamed?").disabled).toBe(true);
-  expect(chip("All").textContent).toBe("All 2");
-  chip("breaking").click();
-  expect(rowNames(container)).toEqual(["Invoice::total"]);
-  chip("breaking").click(); // a second click comes back to everything
-  expect(rowNames(container)).toEqual(["Invoice::total", "User.isStaff"]);
-});
-
-it("a contract row opens its file at the declaration's line", () => {
-  const { container, opened } = renderView(loaded({ contracts: contractAnalysis([contractChange({ line: 42 })]) }));
-  container.querySelector<HTMLElement>(".surface-row")!.click();
-  expect(opened).toEqual([["app/Models/Invoice.php", 42]]);
-});
-
-it("sums up the analysis, unreadable files included", () => {
-  const { container } = renderView(
-    loaded({ contracts: contractAnalysis([], { analyzedFiles: 5, unreadableFiles: ["a.php"] }) }),
-  );
-  expect(container.querySelector(".surface-foot")!.textContent).toBe("5 files analyzed · 1 unreadable by the grammar");
-});
-
-// ---------------------------------------------------------------- dependencies
-
-it("sorts the heaviest dependency changes first: added, then updated, then removed", () => {
-  const { container } = renderView(
-    loaded({
-      dependencies: [
-        dependencyChange({ name: "left/behind", kind: "removed", before: "^1.0", after: null }),
-        dependencyChange({ name: "laravel/framework", kind: "updated", before: "^10.0", after: "^11.0" }),
-        dependencyChange({ name: "dompdf/dompdf", kind: "added" }),
-      ],
-    }),
-  );
-  expect(rowNames(container)).toEqual(["dompdf/dompdf", "laravel/framework", "left/behind"]);
-});
-
-it("an updated dependency shows both constraints, the old one struck through", () => {
-  const { container } = renderView(
-    loaded({ dependencies: [dependencyChange({ name: "laravel/framework", kind: "updated", before: "^10.0", after: "^11.0" })] }),
-  );
-  const row = container.querySelector<HTMLElement>(".surface-row")!;
-  expect(row.querySelector(".surface-before")!.textContent).toBe("^10.0");
-  expect(row.querySelector(".surface-versions")!.textContent).toBe("^10.0 → ^11.0");
-});
-
-it("a dev dependency wears its tag and comes after the runtime ones", () => {
-  const { container } = renderView(
-    loaded({
-      dependencies: [
-        dependencyChange({ name: "phpunit/phpunit", kind: "added", after: "^11.0", dev: true }),
-        dependencyChange({ name: "dompdf/dompdf", kind: "added" }),
-      ],
-    }),
-  );
-  const rows = [...container.querySelectorAll<HTMLElement>(".surface-row")];
-  expect(rows.map((row) => row.dataset.name)).toEqual(["dompdf/dompdf", "phpunit/phpunit"]);
-  expect(rows[1].querySelector(".surface-dev")!.textContent).toBe("dev");
-});
-
-it("a dependency row opens its manifest, without a line", () => {
-  const { container, opened } = renderView(loaded({ dependencies: [dependencyChange({ manifest: "sub/composer.json" })] }));
-  container.querySelector<HTMLElement>(".surface-row")!.click();
-  expect(opened).toEqual([["sub/composer.json", undefined]]);
-});
-
-// ---------------------------------------------------------------- states
-
-it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, signal: null }).container;
-  const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
-  expect(messages[0]).toContain("computing");
-  expect(messages[1]).toContain("declarations");
-  expect(messages[2]).toContain("manifest");
-
-  const empty = renderView(loaded({})).container;
-  expect(empty.textContent).toContain("No contract change");
-  expect(empty.textContent).toContain("No dependency change");
-
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, signal: { level: "none", reason: [], events: [], acquitted: [] } }).container;
-  expect(failed.textContent).toContain("boom");
-  expect(failed.textContent).toContain("crack");
-});
-
-it("without the details flag, the page is the signal, the events and the terrain alone", () => {
-  const { container } = renderView(
-    loaded({
-      details: false,
-      scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })],
-      contracts: contractAnalysis([contractChange()]),
-      dependencies: [dependencyChange()],
-    }),
-  );
-  expect(container.querySelector(".bulletin-phrase")).not.toBeNull();
-  expect([...container.querySelectorAll(".surface-card")].map((card) => card.className)).toEqual([
-    "surface-card events-card",
-    "surface-card terrain-card",
-  ]);
-  expect(container.textContent).not.toContain("Contracts");
-  expect(container.querySelector(".surface-scope")).toBeNull();
 });
 
 // ---------------------------------------------------------------- signal, events, terrain
