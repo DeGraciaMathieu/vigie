@@ -125,7 +125,6 @@ const fr = {
   noChangeHere: "Aucun changement sur cette branche.",
   root: "racine",
   rootOfFolder: "racine du dossier",
-  notCommitted: "Pas encore commité",
   // quality (ast-metrics)
   qualityError: (error: unknown) => `Métriques indisponibles : ${error}`,
   qualityBadge: (count: number) => `${s(count, "signalement")} qualité sur ce fichier`,
@@ -165,54 +164,10 @@ const fr = {
   surfaceClose: "Fermer la surface",
   surfaceSummary: (base: string | null) =>
     `Ce que la branche change pour le reste du projet, comparé à ${base ?? "la base"}.`,
-  surfaceDependencies: "Dépendances",
-  surfacePending: "Lecture des manifestes…",
-  surfaceEmpty: "Aucun changement de dépendance sur cette branche.",
-  surfaceError: (error: unknown) => `Surface indisponible : ${error}`,
-  surfaceScope:
-    "Contrats : les déclarations publiques des fichiers PHP, TypeScript/JavaScript, Python, Rust et Go modifiés, comparées telles qu'écrites, jamais résolues. Dépendances : composer.json, package.json, Cargo.toml, go.mod et pyproject.toml.",
-  surfaceOpenManifest: (path: string) => `Ouvrir ${path}`,
-  surfaceSection: "Vue de branche",
-  surfaceDetailsOption: "Contrats et dépendances",
-  depAdded: "nouvelle",
-  depRemoved: "retirée",
-  depUpdated: "version",
-  depDev: "dev",
-  surfaceContracts: "Contrats",
-  contractBroken: "cassant",
-  contractDefault: "défaut",
-  contractWidened: "élargi",
-  contractNew: "nouveau",
-  contractRenamed: "renommé ?",
-  noteRemoved: "déclaration disparue",
-  noteDefinition: "définition modifiée",
-  inheritedTag: "héritage",
-  membersCount: (count: number) => s(count, "membre visible", "membres visibles"),
-  contractsPending: "Lecture des déclarations…",
-  contractsEmpty: "Aucun changement de contrat détecté.",
+  surfaceError: (error: unknown) => `Dépendances indisponibles : ${error}`,
   contractsError: (error: unknown) => `Contrats indisponibles : ${error}`,
-  contractsSummary: (analyzed: number, unreadable: number) =>
-    `${s(analyzed, "fichier analysé", "fichiers analysés")}${unreadable > 0 ? ` · ${s(unreadable, "illisible")} par la grammaire` : ""}`,
   dependentsCount: (count: number) => s(count, "dépendant"),
-  chipBroken: "cassants",
-  chipDefault: "défauts",
-  chipRenamed: "renommés ?",
-  chipWidened: "élargis",
-  chipNew: "nouveaux",
-  inheritChip: (count: number, shown: boolean) => `héritage ${count} · ${shown ? "visible" : "replié"}`,
-  groupCount: (count: number, kind: string) =>
-    kind === "method"
-      ? s(count, "méthode")
-      : kind === "property"
-        ? s(count, "propriété")
-        : kind === "case"
-          ? `${count} cas`
-          : kind === "const"
-            ? s(count, "constante")
-            : s(count, "membre"),
-  noteExhaustive: "les match exhaustifs sont concernés",
   // branch bulletin (statistics view)
-  bulletinTitle: "Le bulletin",
   bulletinToggleNumbers: "voir les chiffres",
   bulletinEmpty: "Aucun fichier de la branche n'est noté.",
   bulletinFocus: (file: string, cc: number, lloc: number, dependents: number): BulletinSpan[] => [
@@ -488,7 +443,6 @@ const en: typeof fr = {
   noChangeHere: "No changes on this branch.",
   root: "root",
   rootOfFolder: "folder root",
-  notCommitted: "Not committed yet",
   qualityError: (error) => `Metrics unavailable: ${error}`,
   qualityBadge: (count) => `${s(count, "quality finding")} on this file`,
   qualityCount: (count) => s(count, "finding"),
@@ -524,53 +478,9 @@ const en: typeof fr = {
   surfaceTitle: "Branch surface",
   surfaceClose: "Close the surface",
   surfaceSummary: (base) => `What the branch changes for the rest of the project, compared to ${base ?? "the base"}.`,
-  surfaceDependencies: "Dependencies",
-  surfacePending: "Reading the manifests…",
-  surfaceEmpty: "No dependency changes on this branch.",
-  surfaceError: (error) => `Surface unavailable: ${error}`,
-  surfaceScope:
-    "Contracts: the public declarations of the changed PHP, TypeScript/JavaScript, Python, Rust and Go files, compared as written, never resolved. Dependencies: composer.json, package.json, Cargo.toml, go.mod and pyproject.toml.",
-  surfaceOpenManifest: (path) => `Open ${path}`,
-  surfaceSection: "Branch view",
-  surfaceDetailsOption: "Contracts and dependencies",
-  depAdded: "new",
-  depRemoved: "removed",
-  depUpdated: "version",
-  depDev: "dev",
-  surfaceContracts: "Contracts",
-  contractBroken: "breaking",
-  contractDefault: "default",
-  contractWidened: "widened",
-  contractNew: "new",
-  contractRenamed: "renamed?",
-  noteRemoved: "declaration removed",
-  noteDefinition: "definition changed",
-  inheritedTag: "inherited",
-  membersCount: (count) => s(count, "visible member"),
-  contractsPending: "Reading the declarations…",
-  contractsEmpty: "No contract change detected.",
+  surfaceError: (error) => `Dependencies unavailable: ${error}`,
   contractsError: (error) => `Contracts unavailable: ${error}`,
-  contractsSummary: (analyzed, unreadable) =>
-    `${s(analyzed, "file analyzed", "files analyzed")}${unreadable > 0 ? ` · ${s(unreadable, "unreadable")} by the grammar` : ""}`,
   dependentsCount: (count) => s(count, "dependent"),
-  chipBroken: "breaking",
-  chipDefault: "default",
-  chipRenamed: "renamed?",
-  chipWidened: "widened",
-  chipNew: "new",
-  inheritChip: (count, shown) => `inherited ${count} · ${shown ? "shown" : "folded"}`,
-  groupCount: (count, kind) =>
-    kind === "method"
-      ? s(count, "method")
-      : kind === "property"
-        ? s(count, "property", "properties")
-        : kind === "case"
-          ? s(count, "case")
-          : kind === "const"
-            ? s(count, "constant")
-            : s(count, "member"),
-  noteExhaustive: "exhaustive matches are affected",
-  bulletinTitle: "The bulletin",
   bulletinToggleNumbers: "see the numbers",
   bulletinEmpty: "No branch file is scored.",
   bulletinFocus: (file, cc, lloc, dependents) => [
