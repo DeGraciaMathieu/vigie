@@ -287,10 +287,11 @@ export class SurfaceView {
           title: several ? phraseText(entry) : `${phraseText(entry)} — ${entry.files[0].file}`,
           "aria-expanded": several ? String(open) : undefined,
         },
-        h("span", { class: "bulletin-chevron" }, several ? "▶" : ""),
         pill,
         h("span", { class: "bulletin-text" }, ...this.spans(entry.spans)),
         touched ? h("span", { class: "event-tag" }, t.eventTag[touched.kind]) : null,
+        // Only a sentence that unfolds carries a chevron, at its end: the pills stay on the edge.
+        several ? h("span", { class: "bulletin-chevron" }, "▶") : null,
       );
       row.addEventListener("click", () => {
         if (!several) {

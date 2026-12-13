@@ -2407,6 +2407,8 @@ th.stats-cell-num {
 
 .bulletin-chevron {
   flex: none;
+  margin-left: auto;
+  align-self: center;
   width: 11px;
   font-size: 9px;
   color: var(--text-faint);
@@ -2425,6 +2427,10 @@ th.stats-cell-num {
 
 .bulletin-phrase .risk-score {
   flex: none;
+  /* One width for every pill, outlined or not: the sentences start on the same line. */
+  box-sizing: border-box;
+  min-width: 30px;
+  text-align: center;
 }
 
 .bulletin-text {
@@ -2477,7 +2483,7 @@ th.stats-cell-num {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 2px 6px 12px 64px;
+  padding: 2px 6px 12px 46px;
 }
 
 .bulletin-file {
