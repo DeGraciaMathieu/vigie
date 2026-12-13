@@ -52,7 +52,6 @@ const fr = {
   // top bar and settings
   openFolder: "Ouvrir un dossier",
   goToFile: "Aller au fichier",
-  readOnly: "Lecture seule",
   settings: "Réglages",
   theme: "Thème",
   dark: "Sombre",
@@ -374,7 +373,6 @@ const fr = {
 const en: typeof fr = {
   openFolder: "Open folder",
   goToFile: "Go to file",
-  readOnly: "Read only",
   settings: "Settings",
   theme: "Theme",
   dark: "Dark",

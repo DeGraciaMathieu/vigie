@@ -27,7 +27,6 @@ const icon = (path: string, size = 16) =>
 
 const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
@@ -56,7 +55,6 @@ const statsButton = withIcon(
   h("button", { class: "button ghost", title: t.statsTitle, "aria-pressed": "false" }, t.statsTab),
   icon(ICONS.chart, 14),
 );
-const readOnlyBadge = withIcon(h("div", { class: "badge" }, t.readOnly), icon(ICONS.lock, 12));
 const settingsButton = withIcon(
   h("button", { class: "icon-button", title: t.settings, "aria-label": t.settings, "aria-haspopup": "menu", "aria-expanded": "false" }),
   icon(ICONS.settings, 16),
@@ -178,7 +176,7 @@ const main = h("main", { class: "main" }, tabsRow, pathBar, editorHost, statsHos
 const app = h(
   "div",
   { class: "app" },
-  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, statsButton, h("div", { class: "spacer" }), readOnlyBadge, settings),
+  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, statsButton, h("div", { class: "spacer" }), settings),
   h("div", { class: "body" }, sidebar, resizer, main),
 );
 document.querySelector("#app")!.append(app);
