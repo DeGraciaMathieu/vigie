@@ -21,6 +21,12 @@ function renderView(paths: string[], scores: RiskScore[]): { container: HTMLElem
   return { container, opened };
 }
 
+function showNumbers(container: HTMLElement): void {
+  const toggle = [...container.querySelectorAll("button")].find((button) => button.textContent === "see the numbers");
+  if (!toggle) throw new Error("no numbers toggle");
+  toggle.click();
+}
+
 it("lists only the branch's files, riskiest first; the rest stays as context dots", () => {
   const { container } = renderView(
     ["src/calm.ts", "src/risky.ts"],
@@ -30,6 +36,7 @@ it("lists only the branch's files, riskiest first; the rest stays as context dot
       riskScore({ file: "src/context.ts", score: 90, onBranch: false }),
     ],
   );
+  showNumbers(container);
   const rows = [...container.querySelectorAll<HTMLElement>(".stats-row")].map((row) => row.dataset.path);
   expect(rows).toEqual(["src/risky.ts", "src/calm.ts"]);
   expect(container.querySelectorAll(".stats-dot").length).toBe(3);
@@ -55,6 +62,7 @@ it("a row and its dot both open the file", () => {
     ["src/risky.ts"],
     [riskScore({ file: "src/risky.ts", score: 80, onBranch: true })],
   );
+  showNumbers(container);
   container.querySelector<HTMLElement>('.stats-row[data-path="src/risky.ts"]')!.click();
   container.querySelector<SVGCircleElement>(".stats-dot.branch")!.dispatchEvent(new MouseEvent("click"));
   expect(opened).toEqual(["src/risky.ts", "src/risky.ts"]);
@@ -65,6 +73,7 @@ it("each file carries the numbers behind its score", () => {
     ["src/risky.ts"],
     [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, maintainability: 41.6, cyclomatic: 106, lloc: 130, afferent: 3 })],
   );
+  showNumbers(container);
   const cells = [...container.querySelectorAll(".stats-row td")].map((cell) => cell.textContent?.trim());
   expect(cells).toEqual(["src/risky.ts", "80", "42", "106", "130", "3"]);
 });
@@ -97,4 +106,38 @@ it("without changes on the branch, the view says so instead of an empty table", 
   const { container } = renderView([], [riskScore({ file: "src/context.ts", onBranch: false })]);
   expect(container.textContent).toContain("No changes on this branch.");
   expect(container.querySelector(".stats-table")).toBeNull();
+});
+
+it("opens on the bulletin: a sentence opens its file, the toggle swaps to the table and back", () => {
+  const { container, opened } = renderView(
+    ["src/risky.ts"],
+    [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })],
+  );
+  const phrase = container.querySelector<HTMLElement>(".bulletin-phrase")!;
+  expect(phrase.textContent).toContain("concentrates the branch's risk");
+  phrase.click();
+  expect(opened).toEqual(["src/risky.ts"]);
+  showNumbers(container);
+  expect(container.querySelector(".bulletin-phrase")).toBeNull();
+  expect(container.querySelectorAll(".stats-row").length).toBe(1);
+  const back = [...container.querySelectorAll("button")].find((button) => button.textContent === "see the bulletin")!;
+  back.click();
+  expect(container.querySelector(".bulletin-phrase")).not.toBeNull();
+});
+
+it("a grouped sentence unfolds its files instead of opening one", () => {
+  const { container, opened } = renderView(
+    ["src/a.ts", "src/b.ts"],
+    [
+      riskScore({ file: "src/a.ts", score: 20, onBranch: true, hotspot: 0.2, maintainability: 50, afferent: 1, maxAfferent: 40 }),
+      riskScore({ file: "src/b.ts", score: 15, onBranch: true, hotspot: 0.2, maintainability: 60, afferent: 1, maxAfferent: 40 }),
+    ],
+  );
+  const phrase = container.querySelector<HTMLElement>(".bulletin-phrase")!;
+  phrase.click();
+  expect(opened).toEqual([]);
+  const chips = [...container.querySelectorAll<HTMLElement>(".bulletin-file")];
+  expect(chips.map((chip) => chip.title)).toEqual(["src/a.ts", "src/b.ts"]);
+  chips[1].click();
+  expect(opened).toEqual(["src/b.ts"]);
 });

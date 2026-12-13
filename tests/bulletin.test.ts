@@ -1,0 +1,79 @@
+/**
+ * The branch bulletin: the Statistics table said as sentences — deterministic
+ * silhouettes, grouped lookalikes, and the counted calm that licenses not
+ * reading the rest. Templates run in English here (the test locale).
+ */
+import { expect, it } from "vitest";
+import { buildBulletin, commonPlace, phraseText } from "../src/bulletin";
+import { riskScore } from "./fixtures";
+
+const branch = [
+  riskScore({ file: "app/Channels/DiscordWebhookChannel.php", score: 51, hotspot: 1, cyclomatic: 40, maxCyclomatic: 40, lloc: 60, maintainability: 53, afferent: 1, maxAfferent: 50 }),
+  riskScore({ file: "app/Models/User.php", score: 46, hotspot: 0.5, cyclomatic: 22, maxCyclomatic: 40, lloc: 29, maintainability: 81, afferent: 50, maxAfferent: 50 }),
+  riskScore({ file: "app/Models/Post.php", score: 29, hotspot: 0.4, cyclomatic: 16, maxCyclomatic: 40, lloc: 22, maintainability: 56, afferent: 32, maxAfferent: 50 }),
+  riskScore({ file: "app/Enums/ReactionType.php", score: 16, hotspot: 0.3, cyclomatic: 12, maxCyclomatic: 40, lloc: 2, maintainability: 80, afferent: 4, maxAfferent: 50 }),
+  riskScore({ file: "app/Http/Controllers/Blog/ToggleReactionController.php", score: 10, hotspot: 0.2, cyclomatic: 8, maxCyclomatic: 40, lloc: 20, maintainability: 55, afferent: 1, maxAfferent: 50 }),
+  riskScore({ file: "app/Http/Controllers/Blog/PostCommentController.php", score: 9, hotspot: 0.2, cyclomatic: 7, maxCyclomatic: 40, lloc: 16, maintainability: 59, afferent: 1, maxAfferent: 50 }),
+  riskScore({ file: "app/Http/Controllers/Forum/TopicController.php", score: 9, hotspot: 0.2, cyclomatic: 7, maxCyclomatic: 40, lloc: 15, maintainability: 61, afferent: 1, maxAfferent: 50 }),
+  riskScore({ file: "app/Models/Topic.php", score: 12, hotspot: 0.25, cyclomatic: 8, maxCyclomatic: 40, lloc: 10, maintainability: 68, afferent: 11, maxAfferent: 50 }),
+  riskScore({ file: "app/Console/Kernel.php", score: 3, hotspot: 0.1, cyclomatic: 2, maxCyclomatic: 40, lloc: 8, maintainability: 105, afferent: 1, maxAfferent: 50 }),
+];
+
+it("tells the real branch in five sentences, heaviest first", () => {
+  const phrases = buildBulletin(branch);
+  const texts = phrases.map(phraseText);
+  expect(texts[0]).toBe(
+    "DiscordWebhookChannel.php concentrates the branch's risk: 40 execution paths in 60 logical lines, hard to maintain (MI 53) — but a single file depends on it, the damage would stay local.",
+  );
+  expect(texts[1]).toBe(
+    "User.php and Post.php are the project's pivots: 50 and 32 files depend on them. Complexity stays contained — but whatever the branch changes there spreads.",
+  );
+  expect(texts[2]).toBe("ReactionType.php is tiny (2 logical lines) yet 4 files depend on it: it is a contract, not code.");
+  expect(texts[3]).toBe("The 3 files in Controllers look alike: hard to maintain (MI 55 to 61) — but one dependent each, at most.");
+  // Topic (coupled but under every threshold) and Kernel count as calm.
+  expect(texts[4]).toBe("The 2 other files are calm: nothing crosses the thresholds.");
+  expect(phrases).toHaveLength(5);
+});
+
+it("anchors each sentence with its top risk, and tones its salient facts", () => {
+  const phrases = buildBulletin(branch);
+  expect(phrases.map((phrase) => [phrase.pill, phrase.pillLevel])).toEqual([
+    ["51", "medium"],
+    ["46", "medium"],
+    ["16", "low"],
+    ["10", "low"],
+    ["≤12", "low"],
+  ]);
+  const tones = (index: number) => phrases[index].spans.filter((span) => span.tone).map((span) => span.tone);
+  expect(tones(0)).toEqual(["file", "hot", "hot", "num", "mi", "calm"]);
+  expect(tones(1)).toContain("dep");
+  expect(tones(2)).toContain("pact");
+});
+
+it("the sentences carry their files, riskiest first, for the click and the unfolding", () => {
+  const phrases = buildBulletin(branch);
+  expect(phrases[1].files.map((score) => score.file)).toEqual(["app/Models/User.php", "app/Models/Post.php"]);
+  expect(phrases[3].files).toHaveLength(3);
+  expect(phrases[4].files.map((score) => score.file)).toEqual(["app/Models/Topic.php", "app/Console/Kernel.php"]);
+});
+
+it("an entirely calm branch is one sentence, and that is information", () => {
+  const calm = branch.slice(-1).map((score) => ({ ...score, file: "src/quiet.ts" }));
+  const phrases = buildBulletin(calm);
+  expect(phrases.map(phraseText)).toEqual(["The branch's 1 files are calm: nothing crosses the thresholds."]);
+});
+
+it("a lone fragile file speaks alone, with the spread nuance when it is coupled", () => {
+  const phrases = buildBulletin([
+    riskScore({ file: "src/legacy.ts", score: 20, hotspot: 0.3, maintainability: 48, afferent: 5, maxAfferent: 40, lloc: 90 }),
+  ]);
+  expect(phrases.map(phraseText)).toEqual([
+    "legacy.ts is hard to maintain (MI 48), whatever its size — and 5 files depend on it.",
+  ]);
+});
+
+it("names a group by the deepest folder its files share", () => {
+  expect(commonPlace(["app/Http/Controllers/Blog/A.php", "app/Http/Controllers/Forum/B.php"])).toBe("Controllers");
+  expect(commonPlace(["app/A.php", "app/B.php"])).toBe("app");
+  expect(commonPlace(["A.php", "B.php"])).toBe(null);
+});

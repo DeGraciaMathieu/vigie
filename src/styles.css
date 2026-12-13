@@ -2435,3 +2435,148 @@ th.stats-cell-num {
   font-weight: 400;
   color: var(--text-soft);
 }
+
+/* ---------------------------------------------------------------- bulletin */
+
+.bulletin-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.bulletin-head .stats-card-title {
+  margin: 0 0 6px;
+}
+
+.stats-toggle {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.stats-toggle:hover {
+  text-decoration: underline;
+}
+
+.bulletin {
+  display: flex;
+  flex-direction: column;
+}
+
+.bulletin-phrase {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-soft);
+  padding: 11px 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 6px;
+}
+
+.bulletin-phrase:first-child {
+  border-top: 0;
+}
+
+.bulletin-phrase:hover {
+  background: var(--bg-hover);
+}
+
+.bulletin-chevron {
+  flex: none;
+  width: 11px;
+  font-size: 9px;
+  color: var(--text-faint);
+  transition: transform 0.15s;
+}
+
+.bulletin-phrase.open .bulletin-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulletin-chevron {
+    transition: none;
+  }
+}
+
+.bulletin-phrase .risk-score {
+  flex: none;
+}
+
+.bulletin-text {
+  min-width: 0;
+}
+
+/* One hue per salient fact — the app's own hues, nothing new. */
+.bt-file {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.bt-num {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.bt-hot {
+  color: var(--highlight);
+  font-weight: 500;
+}
+
+.bt-dep {
+  color: var(--deleted);
+  font-weight: 500;
+}
+
+.bt-mi {
+  color: var(--warn);
+}
+
+.bt-pact {
+  color: var(--renamed);
+  font-weight: 500;
+}
+
+.bt-calm {
+  color: var(--accent-soft);
+}
+
+.bt-soft {
+  color: var(--text-muted);
+}
+
+.bulletin-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 6px 12px 64px;
+}
+
+.bulletin-file {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-soft);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.bulletin-file:hover {
+  color: var(--text);
+  border-color: var(--border-hover);
+}
