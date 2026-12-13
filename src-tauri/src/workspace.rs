@@ -424,8 +424,16 @@ mod tests {
 
     use super::*;
 
+    /// One folder per call: the tests run in parallel, a shared folder would be
+    /// wiped by one test while another reads it.
+    fn unique_dir(prefix: &str) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let index = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!("{prefix}-{}-{index}", std::process::id()))
+    }
+
     fn sample_workspace() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("vigie-test-{}", std::process::id()));
+        let root = unique_dir("vigie-test");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("app/Models")).unwrap();
         fs::create_dir_all(root.join("vendor/acme")).unwrap();
@@ -461,7 +469,7 @@ mod tests {
     }
 
     fn search_sample() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("vigie-search-{}", std::process::id()));
+        let root = unique_dir("vigie-search");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("app")).unwrap();
         fs::create_dir_all(root.join("vendor")).unwrap();
