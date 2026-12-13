@@ -636,7 +636,6 @@ function renderChangeInfo(tab: Tab | null): void {
           ? t.renamedFrom(change.oldPath)
           : STATUS_LABEL[change.status],
     ),
-    change.uncommitted ? h("span", { class: "uncommitted-chip" }, t.uncommittedChip) : null,
     change.status === "deleted" ? null : lineStats(change),
   );
 }

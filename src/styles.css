@@ -988,16 +988,6 @@ kbd {
 .stat-added { color: var(--added); }
 .stat-deleted { color: var(--deleted); }
 
-.uncommitted-chip {
-  font-size: 11px;
-  color: var(--warn);
-  border: 1px solid var(--warn-border);
-  background: var(--warn-bg);
-  border-radius: 999px;
-  padding: 1px 8px;
-  white-space: nowrap;
-}
-
 .tab-count {
   margin-left: 6px;
   font-size: 11px;
@@ -1813,7 +1803,6 @@ kbd {
   .recent h2,
   .status-text,
   .change-stats,
-  .uncommitted-chip,
   .tab-count,
   .filter-count,
   .changes-dir,
