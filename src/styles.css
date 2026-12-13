@@ -2598,23 +2598,32 @@ th.stats-cell-num {
   color: color-mix(in srgb, var(--warn) 70%, var(--text-muted));
 }
 
-.mi-sentence {
-  margin: 0 0 8px;
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--text-soft);
+/* The landscape: one line between the beacon and the bulletin, no frame. */
+.mi-landscape {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 2px;
+}
+
+.mi-legend {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .mi-grains {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 12px;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
 }
 
 .mi-grain {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   padding: 0;
   border: 0;
   border-radius: 3px;
@@ -2626,7 +2635,7 @@ th.stats-cell-num {
 }
 
 .mi-grain-gap {
-  width: 8px;
+  width: 7px;
 }
 
 .mi-sain { background: var(--accent); }
@@ -2636,5 +2645,5 @@ th.stats-cell-num {
 
 /* A file the branch made harder to maintain: circled in the color of what spreads. */
 .mi-grain.dropped {
-  box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3.5px var(--deleted);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--deleted);
 }

@@ -53,7 +53,7 @@ it("opens with the bulletin, before the contracts; its button leads to the numbe
     }),
   );
   // The maintainability card sits between the beacon and the bulletin.
-  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card:not(.mi-card)")];
+  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
   expect(cards[0].querySelector(".bulletin-phrase")).not.toBeNull();
   expect(cards[1].textContent).toContain("Contracts");
   const phrase = cards[0].querySelector<HTMLElement>(".bulletin-phrase")!;
@@ -314,7 +314,7 @@ it("without the details flag, the branch view is the bulletin alone", () => {
     }),
   );
   expect(container.querySelector(".bulletin-phrase")).not.toBeNull();
-  expect(container.querySelectorAll(".surface-card:not(.mi-card)").length).toBe(1);
+  expect(container.querySelectorAll(".surface-card").length).toBe(1);
   expect(container.textContent).not.toContain("Contracts");
   expect(container.querySelector(".surface-scope")).toBeNull();
 });
@@ -340,6 +340,7 @@ it("the beacon names its culprits, three at most before unfolding, each one open
     line,
     cause: "type" as const,
     dependents,
+    values: null,
   });
   const { container, opened } = renderView(
     loaded({
@@ -367,7 +368,7 @@ it("the beacon names its culprits, three at most before unfolding, each one open
   expect(opened[1]).toEqual(["app/Pdf.php", undefined]);
 });
 
-it("the maintainability card sits under the beacon: one grain per file, worst first, the dropped ones circled", () => {
+it("the maintainability landscape sits under the beacon: one grain per file, worst first, a one-line legend", () => {
   const { container, opened } = renderView(
     loaded({
       scores: [
@@ -379,25 +380,46 @@ it("the maintainability card sits under the beacon: one grain per file, worst fi
       review: review([maintainabilityDrop()]),
     }),
   );
-  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
-  expect(cards[0].classList.contains("mi-card")).toBe(true);
-  const sentences = [...cards[0].querySelectorAll(".mi-sentence")].map((node) => node.textContent);
-  expect(sentences).toEqual([
-    "1 healthy file, 1 fair and 1 fragile — none critical.",
-    "The branch makes 1 of them harder to maintain: DiscordWebhookChannel.php (96 → 53).",
-  ]);
-  const grains = [...cards[0].querySelectorAll<HTMLElement>(".mi-grain")];
+  const landscape = container.querySelector<HTMLElement>(".mi-landscape")!;
+  expect(landscape.previousElementSibling!.classList.contains("surface-beacon")).toBe(true);
+  expect(landscape.querySelector(".mi-legend")!.textContent).toBe("1 healthy · 1 fair · 1 fragile");
+  const grains = [...landscape.querySelectorAll<HTMLElement>(".mi-grain")];
   expect(grains.map((grain) => grain.className)).toEqual([
     "mi-grain mi-fragile dropped",
     "mi-grain mi-correct",
     "mi-grain mi-sain",
   ]);
+  expect(grains[0].title).toContain("96 before the branch");
   grains[0].click();
   expect(opened).toEqual([["app/Channels/DiscordWebhookChannel.php", undefined]]);
 });
 
-it("no maintainability card while the scores compute, or when nothing is scored", () => {
-  expect(renderView(loaded({ scores: null })).container.querySelector(".mi-card")).toBeNull();
+it("no maintainability landscape while the scores compute, or when nothing is scored", () => {
+  expect(renderView(loaded({ scores: null })).container.querySelector(".mi-landscape")).toBeNull();
   const unscored = renderView(loaded({ scores: [riskScore({ onBranch: true, maintainability: null })] })).container;
-  expect(unscored.querySelector(".mi-card")).toBeNull();
+  expect(unscored.querySelector(".mi-landscape")).toBeNull();
+});
+
+it("a sharp drop shows its values where a contract shows its reach", () => {
+  const { container } = renderView(
+    loaded({
+      beacon: {
+        state: "break",
+        reason: "1 sharp maintainability drop.",
+        culprits: [
+          {
+            name: "DiscordWebhookChannel.php",
+            file: "app/Channels/DiscordWebhookChannel.php",
+            line: null,
+            cause: "mi-drop",
+            dependents: null,
+            values: { before: 96, after: 53 },
+          },
+        ],
+      },
+    }),
+  );
+  const row = container.querySelector<HTMLElement>(".beacon-culprit")!;
+  expect(row.querySelector(".beacon-culprit-cause")!.textContent).toBe("maintainability drops");
+  expect(row.querySelector(".beacon-culprit-reach")!.textContent).toBe("96 → 53");
 });

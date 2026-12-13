@@ -1,12 +1,12 @@
 /**
  * The branch bulletin: the Statistics table said as sentences — deterministic
- * silhouettes, grouped lookalikes, and the counted calm that licenses not
- * reading the rest. Templates run in English here (the test locale).
+ * silhouettes, one color per sentence, and the counted rest that licenses not
+ * reading further. The beacon judges, the maintainability grains show.
+ * Templates run in English here (the test locale).
  */
 import { expect, it } from "vitest";
-import { bandOf, branchBeacon, branchMaintainability, buildBulletin, commonPlace, gatheringPlace, phraseText } from "../src/bulletin";
-import { contractAnalysis, contractChange, dependencyChange, maintainabilityDrop, review } from "./fixtures";
-import { riskScore } from "./fixtures";
+import { bandOf, branchBeacon, branchMaintainability, buildBulletin, phraseText } from "../src/bulletin";
+import { contractAnalysis, contractChange, dependencyChange, maintainabilityDrop, review, riskScore } from "./fixtures";
 
 const branch = [
   riskScore({ file: "app/Channels/DiscordWebhookChannel.php", score: 51, hotspot: 1, cyclomatic: 40, maxCyclomatic: 40, lloc: 60, maintainability: 53, afferent: 1, maxAfferent: 50 }),
@@ -20,63 +20,51 @@ const branch = [
   riskScore({ file: "app/Console/Kernel.php", score: 3, hotspot: 0.1, cyclomatic: 2, maxCyclomatic: 40, lloc: 8, maintainability: 105, afferent: 1, maxAfferent: 50 }),
 ];
 
-it("tells the real branch in five sentences, heaviest first", () => {
-  const phrases = buildBulletin(branch);
-  const texts = phrases.map(phraseText);
-  expect(texts[0]).toBe(
-    "DiscordWebhookChannel.php concentrates the branch's risk: 40 execution paths in 60 logical lines, hard to maintain (MI 53) — but a single file depends on it, the damage would stay local.",
-  );
-  expect(texts[1]).toBe(
-    "User.php and Post.php are the project's pivots: 50 and 32 files depend on them. Complexity stays contained — but whatever the branch changes there spreads.",
-  );
-  expect(texts[2]).toBe("ReactionType.php is tiny (2 logical lines) yet 4 files depend on it: it is a contract, not code.");
-  expect(texts[3]).toBe("The 3 files in Controllers look alike: hard to maintain (MI 55 to 61) — but one dependent each, at most.");
-  // Topic (coupled but under every threshold) and Kernel count as calm.
-  expect(texts[4]).toBe("The 2 other files are calm: nothing crosses the thresholds.");
-  expect(phrases).toHaveLength(5);
+
+it("tells the real branch in four sentences, heaviest first", () => {
+  const texts = buildBulletin(branch).map(phraseText);
+  expect(texts).toEqual([
+    "DiscordWebhookChannel.php concentrates the branch's risk: 40 execution paths in 60 logical lines, but a single file depends on it.",
+    "User.php and Post.php are the project's pivots: 50 and 32 files depend on them, and whatever the branch changes there spreads.",
+    "ReactionType.php is tiny, yet 4 files depend on it: a contract, not code.",
+    // The fragile ones are no longer the bulletin's business: the grains show them.
+    "Nothing more to say about the 5 other files.",
+  ]);
 });
 
-it("anchors each sentence with its top risk, and tones its salient facts", () => {
+it("colors one fact per sentence, and anchors each with its top risk", () => {
   const phrases = buildBulletin(branch);
+  const hues = (index: number) =>
+    phrases[index].spans.filter((span) => span.tone && span.tone !== "file").map((span) => span.tone);
+  expect([0, 1, 2, 3].map(hues)).toEqual([["hot"], ["dep"], ["pact"], []]);
   expect(phrases.map((phrase) => [phrase.pill, phrase.pillLevel])).toEqual([
     ["51", "medium"],
     ["46", "medium"],
     ["16", "low"],
-    ["10", "low"],
     ["≤12", "low"],
   ]);
-  const tones = (index: number) => phrases[index].spans.filter((span) => span.tone).map((span) => span.tone);
-  expect(tones(0)).toEqual(["file", "hot", "hot", "num", "mi", "calm"]);
-  expect(tones(1)).toContain("dep");
-  expect(tones(2)).toContain("pact");
 });
 
 it("the sentences carry their files, riskiest first, for the click and the unfolding", () => {
   const phrases = buildBulletin(branch);
   expect(phrases[1].files.map((score) => score.file)).toEqual(["app/Models/User.php", "app/Models/Post.php"]);
-  expect(phrases[3].files).toHaveLength(3);
-  expect(phrases[4].files.map((score) => score.file)).toEqual(["app/Models/Topic.php", "app/Console/Kernel.php"]);
+  expect(phrases[3].files).toHaveLength(5);
 });
 
-it("an entirely calm branch is one sentence, and that is information", () => {
-  const calm = branch.slice(-1).map((score) => ({ ...score, file: "src/quiet.ts" }));
-  const phrases = buildBulletin(calm);
-  expect(phrases.map(phraseText)).toEqual(["The branch's only file is calm: nothing crosses the thresholds."]);
-});
-
-it("a lone fragile file speaks alone, with the spread nuance when it is coupled", () => {
-  const phrases = buildBulletin([
-    riskScore({ file: "src/legacy.ts", score: 20, hotspot: 0.3, maintainability: 48, afferent: 5, maxAfferent: 40, lloc: 90 }),
-  ]);
-  expect(phrases.map(phraseText)).toEqual([
-    "legacy.ts is hard to maintain (MI 48), whatever its size — and 5 files depend on it.",
+it("a lone pivot depends on it, not on them", () => {
+  const texts = buildBulletin([branch[1]]).map(phraseText);
+  expect(texts).toEqual([
+    "User.php is the project's pivot: 50 files depend on it, and whatever the branch changes there spreads.",
   ]);
 });
 
-it("names a group by the deepest folder its files share", () => {
-  expect(commonPlace(["app/Http/Controllers/Blog/A.php", "app/Http/Controllers/Forum/B.php"])).toBe("Controllers");
-  expect(commonPlace(["app/A.php", "app/B.php"])).toBe("app");
-  expect(commonPlace(["A.php", "B.php"])).toBe(null);
+it("a branch with nothing remarkable is one sentence, in the singular when it must", () => {
+  expect(buildBulletin(branch.slice(-2)).map(phraseText)).toEqual([
+    "Nothing in particular about the branch's 2 files.",
+  ]);
+  expect(buildBulletin([branch[0], branch[branch.length - 1]]).map(phraseText)[1]).toBe(
+    "Nothing more to say about the other file.",
+  );
 });
 
 // ---------------------------------------------------------------- the beacon
@@ -153,14 +141,19 @@ it("an amber beacon names the changed defaults only; a green one names nobody", 
   expect(ok.culprits).toEqual([]);
 });
 
-it("a lone calm file is said in the singular", () => {
-  const phrases = buildBulletin([branch[0], branch[branch.length - 1]]);
-  expect(phraseText(phrases[phrases.length - 1])).toBe("The other file is calm: nothing crosses the thresholds.");
+it("a sharp maintainability drop lights the beacon and is named with its values", () => {
+  const sharp = { ...maintainabilityDrop(), file: "app/Repo.php", before: 91, after: 72 };
+  const beacon = branchBeacon(branch, contractAnalysis([]), [], review([sharp, maintainabilityDrop()]))!;
+  expect(beacon.state).toBe("break");
+  expect(beacon.reason).toBe("2 sharp maintainability drops.");
+  // Widest drop first.
+  expect(beacon.culprits.map((culprit) => [culprit.name, culprit.cause, culprit.values])).toEqual([
+    ["DiscordWebhookChannel.php", "mi-drop", { before: 96, after: 53 }],
+    ["Repo.php", "mi-drop", { before: 91, after: 72 }],
+  ]);
 });
 
 // ---------------------------------------------------------------- maintainability
-
-const text = (spans: { text: string }[] | null) => (spans ?? []).map((span) => span.text).join("");
 
 it("names the four bands at the popover's thresholds", () => {
   expect([20, 39.9, 40, 64.9, 65, 84.9, 85, 110].map(bandOf)).toEqual([
@@ -168,49 +161,26 @@ it("names the four bands at the popover's thresholds", () => {
   ]);
 });
 
-it("says the real branch's state, and where its fragile files gather", () => {
-  const card = branchMaintainability(branch, null)!;
-  // Five fragile files (MI under 65) out of nine, three of them in Http/Controllers.
-  expect(text(card.state)).toBe(
-    "1 healthy file, 3 fair and 5 fragile — none critical. The fragile ones gather in Controllers.",
-  );
-  expect(card.drops).toBeNull();
-  expect(card.grains.map((grain) => grain.band)).toEqual([
+it("lays the real branch out as grains, worst first, with the counts per band", () => {
+  const landscape = branchMaintainability(branch, null)!;
+  expect(landscape.counts).toEqual({ critique: 0, fragile: 5, correct: 3, sain: 1 });
+  expect(landscape.grains.map((grain) => grain.band)).toEqual([
     "fragile", "fragile", "fragile", "fragile", "fragile", "correct", "correct", "correct", "sain",
   ]);
-  // Worst band first, lowest value first within it.
-  expect(card.grains[0].file).toBe("app/Channels/DiscordWebhookChannel.php");
+  // Lowest value first within a band.
+  expect(landscape.grains[0].file).toBe("app/Channels/DiscordWebhookChannel.php");
 });
 
-it("names the critical files, and the drops against the base, widest drop first", () => {
-  const card = branchMaintainability(
+it("marks the grains the branch made worse with their value before it", () => {
+  const landscape = branchMaintainability(
     [
-      riskScore({ file: "app/A.php", onBranch: true, maintainability: 30 }),
       riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, maintainability: 52.85 }),
       riskScore({ file: "app/C.php", onBranch: true, maintainability: 90 }),
     ],
-    review([maintainabilityDrop(), { ...maintainabilityDrop(), file: "app/A.php", before: 45, after: 30 }]),
+    review([maintainabilityDrop()]),
   )!;
-  expect(text(card.state)).toBe("1 healthy file and 1 fragile — including 1 critical: A.php.");
-  expect(text(card.drops)).toBe(
-    "The branch makes 2 of them harder to maintain: DiscordWebhookChannel.php (96 → 53) and A.php (45 → 30).",
-  );
-});
-
-it("a branch without fragile or critical files says so in one sentence", () => {
-  const card = branchMaintainability([riskScore({ onBranch: true, maintainability: 90 })], null)!;
-  expect(text(card.state)).toBe("The file is healthy or fair — nothing to watch.");
-});
-
-it("finds where the fragile files gather, only when at least half of them do", () => {
-  expect(
-    gatheringPlace([
-      "app/Http/Controllers/Blog/A.php",
-      "app/Http/Controllers/Forum/B.php",
-      "app/Http/Controllers/C.php",
-      "app/Models/D.php",
-    ]),
-  ).toBe("Controllers");
-  expect(gatheringPlace(["app/A/x.php", "app/B/y.php", "app/C/z.php"])).toBeNull();
-  expect(gatheringPlace(["app/A/x.php", "app/A/y.php"])).toBeNull();
+  expect(landscape.grains.map((grain) => [grain.file, grain.before])).toEqual([
+    ["app/Channels/DiscordWebhookChannel.php", 95.965],
+    ["app/C.php", null],
+  ]);
 });
