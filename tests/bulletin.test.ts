@@ -24,8 +24,8 @@ const branch = [
 it("tells the real branch's dangers in three sentences, heaviest first", () => {
   const texts = buildBulletin(branch).map(phraseText);
   expect(texts).toEqual([
-    "DiscordWebhookChannel.php concentrates the branch's risk: 40 execution paths in 60 logical lines, but a single file depends on it.",
-    "User.php and Post.php are the project's pivots: 50 and 32 files depend on them, and whatever the branch changes there spreads.",
+    "DiscordWebhookChannel.php is the branch's hotspot: 40 execution paths in 60 logical lines, but a single file depends on it.",
+    "User.php and Post.php are among the project's most imported files: 50 and 32 files depend on them, and whatever the branch changes there spreads.",
     "ReactionType.php is tiny, yet 4 files depend on it: a contract, not code.",
   ]);
 });
@@ -52,7 +52,7 @@ it("the sentences carry their files, riskiest first, for the click and the unfol
 it("a lone pivot depends on it, not on them", () => {
   const texts = buildBulletin([branch[1]]).map(phraseText);
   expect(texts).toEqual([
-    "User.php is the project's pivot: 50 files depend on it, and whatever the branch changes there spreads.",
+    "User.php is among the project's most imported files: 50 files depend on it, and whatever the branch changes there spreads.",
   ]);
 });
 

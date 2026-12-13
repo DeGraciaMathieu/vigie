@@ -4,20 +4,24 @@ import type { ChangeIndex } from "./changes";
 import { h } from "./dom";
 import { t, type BulletinSpan } from "./i18n";
 import { eventsByFile, isDangerous, type BranchEvent, type Signal } from "./signal";
+import { StatsView } from "./stats";
 
 /**
- * "Branch surface" view, the Bulletin page: three answers, top to bottom.
- * The signal (should I worry?), the events (what did the branch do?) and the
- * terrain (where is the danger?) — the signal being where the other two meet.
- * Every row opens its file, at the declaration when it has a line.
+ * The Overview page, in two tabs.
+ *
+ * Reading: three answers, top to bottom. The verdict (should I worry?), what
+ * the branch did, and where the risk is — the verdict being where the other
+ * two meet. Every row opens its file, at the declaration when it has a line.
+ *
+ * Numbers: the same files on the project's risk quadrant, and their table.
  */
 
 interface Callbacks {
   onOpen: (path: string, line?: number) => void;
   onClose: () => void;
-  /** "See the numbers": the Statistics view, where the table lives. */
-  onNumbers: () => void;
 }
+
+type Tab = "reading" | "numbers";
 
 export interface SurfaceData {
   /** The project's risk scores, for the bulletin; null while they compute. */
@@ -36,27 +40,56 @@ export class SurfaceView {
   private eventsUnfolded = false;
   /** The acquitted events, those of reviewed files, wait behind a fold. */
   private acquittedUnfolded = false;
+  /** The tab shown, kept across refreshes of the same session. */
+  private tab: Tab = "reading";
+  private readonly numbersHost = h("div", { class: "surface-numbers" });
+  private readonly numbers: StatsView;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly callbacks: Callbacks,
-  ) {}
+  ) {
+    this.numbers = new StatsView(this.numbersHost, { onOpen: (path) => callbacks.onOpen(path) });
+  }
+
+  /** Shows a tab: "see the numbers" in the risk block leads to the Numbers one. */
+  showTab(tab: Tab): void {
+    this.tab = tab;
+    this.renderWith();
+  }
 
   render(changes: ChangeIndex, surface: SurfaceData): void {
     const closeButton = h("button", { class: "icon-button", title: t.surfaceClose, "aria-label": t.surfaceClose }, "✕");
     closeButton.addEventListener("click", () => this.callbacks.onClose());
 
     this.renderWith = () => this.render(changes, surface);
-    this.container.replaceChildren(
-      h(
-        "div",
-        { class: "surface-inner" },
-        h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
+    const header = h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), this.tabSwitch(), closeButton);
+    let body: (HTMLElement | null)[];
+    if (this.tab === "numbers") {
+      this.numbers.render(changes, surface.scores ?? []);
+      body = [this.numbersHost];
+    } else {
+      body = [
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
         this.signalCard(surface.signal),
         this.eventsCard(surface.signal),
         this.terrainCard(surface.scores, surface.signal),
-      ),
+      ];
+    }
+    this.container.replaceChildren(h("div", { class: "surface-inner" }, header, ...body));
+  }
+
+  private tabSwitch(): HTMLElement {
+    const button = (tab: Tab, label: string) => {
+      const element = h("button", { "aria-pressed": String(this.tab === tab), "data-tab": tab }, label);
+      element.addEventListener("click", () => this.showTab(tab));
+      return element;
+    };
+    return h(
+      "div",
+      { class: "view-switch surface-tabs", role: "group", "aria-label": t.surfaceTabs },
+      button("reading", t.surfaceReading),
+      button("numbers", t.surfaceNumbers),
     );
   }
 
@@ -123,7 +156,7 @@ export class SurfaceView {
     return h(
       "section",
       { class: "surface-card events-card" },
-      this.blockHead(t.eventsTitle, t.eventsSubtitle),
+      this.blockHead(t.eventsTitle),
       ...(events.length === 0 ? [h("p", { class: "surface-message" }, empty)] : rows),
       more,
       fold,
@@ -151,23 +184,16 @@ export class SurfaceView {
       { class: `event-row event-${event.weight}`, title: t.beaconOpen(event.file, event.line), "data-name": event.name },
       h("span", { class: "beacon-culprit-name" }, event.name),
       event.cause ? h("span", { class: "beacon-culprit-cause" }, t.cause[event.cause]) : null,
-      event.terrain
-        ? h("span", { class: `terrain-tag${isDangerous(event.terrain) ? " danger" : ""}` }, t.terrainTag[event.terrain])
-        : null,
+      // Only dangerous ground wears a tag: a calm file has nothing to say.
+      isDangerous(event.terrain) ? h("span", { class: "terrain-tag danger" }, t.terrainTag[event.terrain!]) : null,
       value ? h("span", { class: "beacon-culprit-reach" }, value) : null,
     );
     row.addEventListener("click", () => this.callbacks.onOpen(event.file, event.line ?? undefined));
     return row;
   }
 
-  private blockHead(title: string, subtitle: string, action: HTMLElement | null = null): HTMLElement {
-    return h(
-      "div",
-      { class: "block-head" },
-      h("h3", {}, title),
-      h("span", { class: "block-subtitle" }, subtitle),
-      action,
-    );
+  private blockHead(title: string, action: HTMLElement | null = null): HTMLElement {
+    return h("div", { class: "block-head" }, h("h3", {}, title), action);
   }
 
   // ---------------------------------------------------------------- terrain
@@ -175,11 +201,11 @@ export class SurfaceView {
   /** Where is the danger? The bulletin's sentences. */
   private terrainCard(scores: RiskScore[] | null, signal: Signal | null): HTMLElement {
     const numbers = h("button", { class: "stats-toggle" }, t.bulletinToggleNumbers);
-    numbers.addEventListener("click", () => this.callbacks.onNumbers());
+    numbers.addEventListener("click", () => this.showTab("numbers"));
     return h(
       "section",
       { class: "surface-card terrain-card" },
-      this.blockHead(t.terrainTitle, t.terrainSubtitle, numbers),
+      this.blockHead(t.terrainTitle, numbers),
       ...this.bulletinRows(scores, eventsByFile(signal)),
     );
   }

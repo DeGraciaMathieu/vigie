@@ -1,6 +1,7 @@
 /**
- * The Bulletin page, as the user reads it: the signal, the events the branch
- * caused, and the terrain it walks — each row opening its file.
+ * The Overview page, as the user reads it: the verdict, what the branch did,
+ * and where the risk is — each row opening its file — and, one tab away, the
+ * numbers behind it.
  */
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex } from "../src/changes";
@@ -21,35 +22,53 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
 function renderView(surface: SurfaceData): {
   container: HTMLElement;
   opened: [string, number | undefined][];
-  numbers: () => number;
 } {
   const container = document.createElement("div");
   document.body.append(container);
   const opened: [string, number | undefined][] = [];
-  let numbersClicks = 0;
   const view = new SurfaceView(container, {
     onOpen: (path, line) => opened.push([path, line]),
     onClose: () => {},
-    onNumbers: () => numbersClicks++,
   });
-  view.render(new ChangeIndex(gitChanges([fileChange("package.json")])), surface);
-  return { container, opened, numbers: () => numbersClicks };
+  view.render(new ChangeIndex(gitChanges([fileChange("src/risky.ts")])), surface);
+  return { container, opened };
 }
+
+const pressedTab = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('.surface-tabs button[aria-pressed="true"]')!.dataset.tab;
 
 // ---------------------------------------------------------------- bulletin
 
-it("is the signal, the events and the terrain, nothing else; the terrain's button leads to the numbers", () => {
-  const { container, opened, numbers } = renderView(
+it("reads as the verdict, what the branch did and where the risk is; the risk block's button leads to the numbers", () => {
+  const { container, opened } = renderView(
     loaded({ scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true, hotspot: 1, afferent: 1 })] }),
   );
   const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
   expect(cards.map((card) => card.className)).toEqual(["surface-card events-card", "surface-card terrain-card"]);
   const phrase = cards[1].querySelector<HTMLElement>(".bulletin-phrase")!;
-  expect(phrase.textContent).toContain("concentrates the branch's risk");
+  expect(phrase.textContent).toContain("is the branch's hotspot");
   phrase.click();
   expect(opened).toEqual([["src/risky.ts", undefined]]);
+  expect(pressedTab(container)).toBe("reading");
   cards[1].querySelector<HTMLElement>(".stats-toggle")!.click();
-  expect(numbers()).toBe(1);
+  expect(pressedTab(container)).toBe("numbers");
+  expect(container.querySelector(".stats-table")).not.toBeNull();
+});
+
+it("the numbers are one tab away, under the same title, and the reading one tab back", () => {
+  const { container, opened } = renderView(
+    loaded({ scores: [riskScore({ file: "src/risky.ts", score: 80, onBranch: true })] }),
+  );
+  expect(container.querySelector("h2")!.textContent).toBe("Overview");
+  container.querySelector<HTMLElement>('.surface-tabs [data-tab="numbers"]')!.click();
+  expect(container.querySelector("h2")!.textContent).toBe("Overview");
+  expect(container.querySelector(".surface-beacon")).toBeNull();
+  expect(container.querySelector(".stats-dot.branch")).not.toBeNull();
+  container.querySelector<HTMLElement>('.stats-row[data-path="src/risky.ts"]')!.click();
+  expect(opened).toEqual([["src/risky.ts", undefined]]);
+  container.querySelector<HTMLElement>('.surface-tabs [data-tab="reading"]')!.click();
+  expect(container.querySelector(".surface-beacon")).not.toBeNull();
+  expect(container.querySelector(".stats-table")).toBeNull();
 });
 
 it("a grouped sentence unfolds its files instead of opening one", () => {
@@ -106,14 +125,14 @@ it("the signal opens the page: a color, a word, the crossing — and an honest p
   ).container;
   const signal = strong.querySelector<HTMLElement>(".surface-beacon")!;
   expect(signal.className).toContain("beacon-strong");
-  expect(signal.querySelector(".beacon-word")!.textContent).toBe("Strong signals");
+  expect(signal.querySelector(".beacon-word")!.textContent).toBe("Check first");
   expect(signal.querySelector(".beacon-why")!.textContent).toBe(
     "DiscordWebhookChannel.php, already the branch's hotspot, loses 43 points of maintainability.",
   );
 
   const pending = renderView(loaded({ signal: null })).container;
   expect(pending.querySelector(".surface-beacon")!.className).toContain("beacon-pending");
-  expect(pending.querySelector(".beacon-word")!.textContent).toBe("Still reading");
+  expect(pending.querySelector(".beacon-word")!.textContent).toBe("Analyzing…");
   expect(pending.querySelector(".events-card")).toBeNull();
 });
 
@@ -134,7 +153,8 @@ it("the events say what the branch did, each on its ground, five before unfoldin
   expect(rows()[0].querySelector(".terrain-tag.danger")!.textContent).toBe("hotspot");
   expect(rows()[0].querySelector(".beacon-culprit-reach")!.textContent).toBe("96 → 53");
   expect(rows()[1].className).toContain("event-weak");
-  expect(rows()[1].querySelector(".terrain-tag")!.textContent).toBe("calm");
+  // Calm ground wears no tag: every tag left says danger.
+  expect(rows()[1].querySelector(".terrain-tag")).toBeNull();
   expect(rows()[2].querySelector(".beacon-culprit-reach")!.textContent).toBe("9 dependents");
 
   rows()[2].click();
@@ -150,7 +170,7 @@ it("the events say what the branch did, each on its ground, five before unfoldin
 
 it("no event, said plainly", () => {
   const { container } = renderView(loaded({ signal: { level: "none", reason: [], events: [], acquitted: [] } }));
-  expect(container.querySelector(".events-card")!.textContent).toContain("No event.");
+  expect(container.querySelector(".events-card")!.textContent).toContain("Nothing broken, nothing degraded.");
 });
 
 it("the terrain holds the bulletin; a sentence the branch acted on carries its event", () => {
@@ -166,8 +186,8 @@ it("the terrain holds the bulletin; a sentence the branch acted on carries its e
   const terrain = container.querySelector<HTMLElement>(".terrain-card")!;
   expect(terrain.querySelector(".mi-grain, .mi-landscape")).toBeNull();
   const phrase = terrain.querySelector<HTMLElement>(".bulletin-phrase")!;
-  expect(phrase.textContent).toContain("DiscordWebhookChannel.php concentrates the branch's risk");
-  expect(phrase.querySelector(".event-tag")!.textContent).toBe("drop");
+  expect(phrase.textContent).toContain("DiscordWebhookChannel.php is the branch's hotspot");
+  expect(phrase.querySelector(".event-tag")!.textContent).toBe("less maintainable");
 });
 
 it("the events of reviewed files wait, greyed, behind a fold", () => {
@@ -175,7 +195,7 @@ it("the events of reviewed files wait, greyed, behind a fold", () => {
     loaded({ signal: { level: "none", reason: [], events: [], acquitted: [event()] } }),
   );
   const card = container.querySelector<HTMLElement>(".events-card")!;
-  expect(card.textContent).toContain("No event left to review.");
+  expect(card.textContent).toContain("Nothing left to review here.");
   expect(card.querySelector(".event-row")).toBeNull();
   const fold = card.querySelector<HTMLElement>(".acquitted-fold")!;
   expect(fold.textContent).toBe("▸ Reviewed (1)");

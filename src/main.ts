@@ -20,7 +20,6 @@ import {
 } from "./audit";
 import { analyzeContracts, type ContractAnalysis } from "./declarations";
 import { branchPrint } from "./freshness";
-import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
 import { FileTree } from "./tree";
 import { CodeViewer, type Location, type Tab } from "./viewer";
@@ -43,13 +42,11 @@ const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
-  filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
   up: '<path d="M18 15l-6-6-6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   diff: '<path d="M12 3v18"/><path d="M5 8h4M7 6v4"/><path d="M15 8h4"/><path d="M5 16h4"/><path d="M15 16h4M17 14v4"/>',
-  chart: '<path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17v-9"/><path d="M18 17V5"/>',
 };
 
 function withIcon<T extends HTMLElement>(element: T, svg: string): T {
@@ -64,10 +61,6 @@ const openFolderButton = withIcon(
   icon(ICONS.folder, 14),
 );
 const quickOpenButton = h("button", { class: "button ghost", title: `${t.goToFile} (${modKey}P)` }, `${t.goToFile}  ${modKey}P`);
-const statsButton = withIcon(
-  h("button", { class: "button ghost", title: t.statsTitle, "aria-pressed": "false" }, t.statsTab),
-  icon(ICONS.chart, 14),
-);
 const settingsButton = withIcon(
   h("button", { class: "icon-button", title: t.settings, "aria-label": t.settings, "aria-haspopup": "menu", "aria-expanded": "false" }),
   icon(ICONS.settings, 16),
@@ -97,15 +90,6 @@ const changesCount = h("span", { class: "tab-count", hidden: true });
 const changesTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, t.changesTab, changesCount);
 const filesTabButton = h("button", { class: "sidebar-tab active", "aria-pressed": "true" }, t.filesTab);
 const searchTabButton = h("button", { class: "sidebar-tab", "aria-pressed": "false" }, t.searchTab);
-const onlyChangedButton = withIcon(
-  h("button", {
-    class: "icon-button toggle",
-    title: t.onlyChangedTitle,
-    "aria-label": t.onlyChangedLabel,
-    "aria-pressed": "false",
-  }),
-  icon(ICONS.filter, 14),
-);
 const refreshTreeButton = withIcon(
   h("button", { class: "icon-button", title: t.reloadTree, "aria-label": t.reloadTree }),
   icon(ICONS.refresh, 14),
@@ -114,7 +98,7 @@ const treeContainer = h("div", { class: "tree" });
 const filesPanel = h(
   "section",
   { class: "panel" },
-  h("div", { class: "panel-header" }, h("span", {}, t.explorer), h("div", { class: "panel-actions" }, onlyChangedButton, refreshTreeButton)),
+  h("div", { class: "panel-header" }, h("span", {}, t.explorer), h("div", { class: "panel-actions" }, refreshTreeButton)),
   treeContainer,
 );
 const changesContainer = h("section", { class: "panel changes-panel", hidden: true });
@@ -168,18 +152,17 @@ const pathBar = h(
   h("div", { class: "pathbar-right" }, changeInfo, diffToggle, changeNav, reviewButton, reloadFileButton),
 );
 const editorHost = h("div", { class: "editor-host", hidden: true });
-const statsHost = h("div", { class: "stats-view", hidden: true });
 const surfaceHost = h("div", { class: "surface-view", hidden: true });
 const welcome = h("div", { class: "welcome" });
 const statusLeft = h("div", { class: "status-left" });
 const statusRight = h("div", { class: "status-right" });
 const statusBar = h("footer", { class: "statusbar" }, statusLeft, statusRight);
 
-const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, statsHost, surfaceHost, welcome, statusBar);
+const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, surfaceHost, welcome, statusBar);
 const app = h(
   "div",
   { class: "app" },
-  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, bulletinButton, statsButton, h("div", { class: "spacer" }), settings),
+  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, bulletinButton, h("div", { class: "spacer" }), settings),
   h("div", { class: "body" }, sidebar, resizer, main),
 );
 document.querySelector("#app")!.append(app);
@@ -211,9 +194,8 @@ function getFiles(refresh = false): Promise<string[]> {
 
 let currentTab: Tab | null = null;
 let changes = new ChangeIndex(null);
-/** Raw scores for the Statistics view; RiskIndex serves the lists and the tree. */
+/** Raw scores, for the next file to review; RiskIndex serves the lists and the tree. */
 let riskScores: RiskScore[] = [];
-let statsOpen = false;
 let surfaceOpen = false;
 /** null while the manifests are being read. */
 let surfaceDependencies: DependencyChange[] | null = null;
@@ -243,14 +225,9 @@ const search = new SearchPanel(
   (path, location) => openFile(path, location),
   () => (changes.data?.isRepo ? changes.existingPaths() : null),
 );
-const statsView = new StatsView(statsHost, {
-  onOpen: (path) => void openFile(path),
-  onClose: () => closeStats(),
-});
 const surfaceView = new SurfaceView(surfaceHost, {
   onOpen: (path, line) => void openFile(path, line === undefined ? undefined : { line }),
   onClose: () => closeSurface(),
-  onNumbers: () => openStats(),
 });
 const changesPanel = new ChangesPanel(changesContainer, {
   onOpen: (path) => openFile(path),
@@ -560,7 +537,7 @@ async function loadSurface(keep = false): Promise<void> {
 
 let riskToken = 0;
 
-/** Risk of every file (churn × complexity): hotspots in the changes, the tree and the statistics. */
+/** Risk of every file (churn × complexity): hotspots in the changes, the tree and the Overview. */
 async function loadRisk(keep = false): Promise<void> {
   const token = ++riskToken;
   if (!keep) {
@@ -568,7 +545,6 @@ async function loadRisk(keep = false): Promise<void> {
     surfaceScores = null;
     changesPanel.setRisk(new RiskIndex());
     tree.setRisk(new RiskIndex());
-    if (statsOpen) renderStats();
     if (surfaceOpen) renderSurface();
   }
   if (!workspace) return;
@@ -579,7 +555,6 @@ async function loadRisk(keep = false): Promise<void> {
       const risk = new RiskIndex(scores);
       changesPanel.setRisk(risk);
       tree.setRisk(risk);
-      if (statsOpen) renderStats();
       surfaceScores = scores;
       updateBeacon();
     }
@@ -590,7 +565,6 @@ async function loadRisk(keep = false): Promise<void> {
       riskScores = [];
       changesPanel.setRisk(new RiskIndex());
       tree.setRisk(new RiskIndex());
-      if (statsOpen) renderStats();
       surfaceScores = [];
       updateBeacon();
     }
@@ -649,42 +623,14 @@ async function openSymbol(word: string): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------- statistics
-
-function renderStats(): void {
-  statsView.render(changes, riskScores);
-}
-
-/** The Statistics view takes the whole main area, like the welcome screen. */
-function openStats(): void {
-  hideSurface();
-  statsOpen = true;
-  statsButton.setAttribute("aria-pressed", "true");
-  renderStats();
-  statsHost.hidden = false;
-  editorHost.hidden = true;
-  pathBar.hidden = true;
-  welcome.hidden = true;
-}
-
-function closeStats(): void {
-  statsOpen = false;
-  statsButton.setAttribute("aria-pressed", "false");
-  statsHost.hidden = true;
-  renderActive(currentTab);
-}
-
 // ---------------------------------------------------------------- surface
 
 function renderSurface(): void {
   surfaceView.render(changes, { scores: surfaceScores, signal: currentSignal() });
 }
 
-/** The branch surface takes the whole main area, like the statistics. */
+/** The Overview takes the whole main area, like the welcome screen. */
 function openSurface(): void {
-  statsOpen = false;
-  statsButton.setAttribute("aria-pressed", "false");
-  statsHost.hidden = true;
   surfaceOpen = true;
   bulletinButton.classList.add("active");
   bulletinButton.setAttribute("aria-pressed", "true");
@@ -725,14 +671,9 @@ function showPanel(panel: Panel): void {
 // ---------------------------------------------------------------- rendering
 
 function renderActive(tab: Tab | null): void {
-  // Opening a file leaves the statistics or the surface; without one they keep the main area.
-  if (statsOpen && tab) {
-    statsOpen = false;
-    statsButton.setAttribute("aria-pressed", "false");
-    statsHost.hidden = true;
-  }
+  // Opening a file leaves the Overview; without one it keeps the main area.
   if (surfaceOpen && tab) hideSurface();
-  if (statsOpen || surfaceOpen) return;
+  if (surfaceOpen) return;
   const hasTab = tab !== null;
   editorHost.hidden = !hasTab;
   pathBar.hidden = !hasTab;
@@ -961,22 +902,12 @@ function setShowOriginal(value: boolean): void {
 
 openFolderButton.addEventListener("click", () => void chooseFolder());
 quickOpenButton.addEventListener("click", () => void (workspace && quickOpen.open()));
-statsButton.addEventListener("click", () => {
-  if (!workspace) return;
-  if (statsOpen) closeStats();
-  else openStats();
-});
 bulletinButton.addEventListener("click", () => {
   if (surfaceOpen) closeSurface();
   else openSurface();
 });
 filesTabButton.addEventListener("click", () => showPanel("files"));
 changesTabButton.addEventListener("click", () => showPanel("changes"));
-onlyChangedButton.addEventListener("click", () => {
-  const value = onlyChangedButton.getAttribute("aria-pressed") !== "true";
-  onlyChangedButton.setAttribute("aria-pressed", String(value));
-  void tree.setOnlyChanged(value);
-});
 reviewButton.addEventListener("click", () => void toggleReview());
 previousChangeButton.addEventListener("click", () => viewer.goToChange(-1));
 nextChangeButton.addEventListener("click", () => viewer.goToChange(1));

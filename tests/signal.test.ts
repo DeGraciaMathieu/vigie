@@ -33,7 +33,7 @@ it("your branch: a drop on the hotspot is strong, the same drop on calm ground o
   )!;
   expect(signal.level).toBe("strong");
   expect(text(signal.reason)).toBe(
-    "DiscordWebhookChannel.php, already the branch's hotspot, loses 43 points of maintainability. 1 other event.",
+    "DiscordWebhookChannel.php, the branch's hotspot, loses 43 points of maintainability. And one more change to look at.",
   );
   expect(signal.events.map((event) => [event.name, event.terrain, event.weight])).toEqual([
     ["DiscordWebhookChannel.php", "foyer", "strong"],
@@ -44,14 +44,14 @@ it("your branch: a drop on the hotspot is strong, the same drop on calm ground o
 it("events on calm ground only: the signal stays weak", () => {
   const signal = branchSignal([calm, leaf], contractAnalysis([]), [dependencyChange()], review([drop(calm.file, 65, 59)]))!;
   expect(signal.level).toBe("weak");
-  expect(text(signal.reason)).toBe("PostCommentController.php, a calm file, loses 6 points of maintainability. 1 other event.");
+  expect(text(signal.reason)).toBe("PostCommentController.php, a file with no particular risk, loses 6 points of maintainability. And one more change to look at.");
 });
 
 it("a breaking contract weighs strong on a pivot, and on calm ground as soon as something depends on it", () => {
   const onPivot = branchSignal(terrain, contractAnalysis([contractChange({ name: "User::isStaff", file: pivot.file, cause: "type" })]), [], null)!;
   expect(onPivot.level).toBe("strong");
   expect(text(onPivot.reason)).toBe(
-    "User::isStaff becomes breaking (type changed) on User.php, the project's pivot — 50 dependent files to check.",
+    "User::isStaff breaks its callers (type changed) in User.php, one of the project's most imported files. 50 files depend on it.",
   );
   const onCalm = branchSignal(terrain, contractAnalysis([contractChange({ name: "A::b", file: calm.file })]), [], null)!;
   expect(onCalm.level).toBe("strong");
@@ -84,14 +84,14 @@ it("no event but dangerous ground touched: weak, and said so", () => {
   const signal = branchSignal(terrain, contractAnalysis([]), [], null)!;
   expect(signal.level).toBe("weak");
   expect(text(signal.reason)).toBe(
-    "DiscordWebhookChannel.php, already the branch's hotspot, is touched by the branch — without an event.",
+    "The branch touches DiscordWebhookChannel.php, the branch's hotspot, without breaking anything: worth a careful read.",
   );
 });
 
 it("no event, no dangerous ground: no signal", () => {
   const signal = branchSignal([calm, leaf], contractAnalysis([]), [], null)!;
   expect(signal.level).toBe("none");
-  expect(text(signal.reason)).toBe("No event, no dangerous ground: nothing the instruments see across 2 files.");
+  expect(text(signal.reason)).toBe("Nothing broken, nothing risky across the branch's 2 files.");
 });
 
 // ---------------------------------------------------------------- the progressive audit
