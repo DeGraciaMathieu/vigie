@@ -22,6 +22,8 @@ export interface SurfaceData {
   dependencyError?: string;
   contracts: ContractAnalysis | null;
   contractError?: string;
+  /** Files depending on a given file (the risk score's incoming coupling), when known. */
+  dependents?: (path: string) => number | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -33,6 +35,28 @@ export function sortDependencies(dependencies: DependencyChange[]): DependencyCh
       KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
       Number(a.dev) - Number(b.dev) ||
       a.manifest.localeCompare(b.manifest) ||
+      a.name.localeCompare(b.name),
+  );
+}
+
+const CONTRACT_ORDER: Record<ContractChange["kind"], number> = { broken: 0, default: 1, renamed: 2, widened: 3, new: 4 };
+
+/** Verdicts whose weight is their callers: the dependents count shows and sorts them. */
+const CALLER_FACING = new Set<ContractChange["kind"]>(["broken", "default", "renamed"]);
+
+/**
+ * Severity first, then — once the risk scores arrived — how many files depend
+ * on the one whose contract moved: a break in a pivot outranks one in a leaf.
+ */
+export function sortContracts(
+  contracts: ContractChange[],
+  dependents?: (path: string) => number | null,
+): ContractChange[] {
+  return [...contracts].sort(
+    (a, b) =>
+      CONTRACT_ORDER[a.kind] - CONTRACT_ORDER[b.kind] ||
+      (dependents ? (dependents(b.file) ?? -1) - (dependents(a.file) ?? -1) : 0) ||
+      a.file.localeCompare(b.file) ||
       a.name.localeCompare(b.name),
   );
 }
@@ -65,7 +89,7 @@ export class SurfaceView {
           "section",
           { class: "surface-card" },
           h("h3", {}, t.surfaceContracts),
-          ...this.contractRows(surface.contracts, surface.contractError),
+          ...this.contractRows(surface.contracts, surface.dependents, surface.contractError),
         ),
         h(
           "section",
@@ -80,7 +104,11 @@ export class SurfaceView {
 
   // ---------------------------------------------------------------- contracts
 
-  private contractRows(analysis: ContractAnalysis | null, error?: string): HTMLElement[] {
+  private contractRows(
+    analysis: ContractAnalysis | null,
+    dependents: SurfaceData["dependents"],
+    error?: string,
+  ): HTMLElement[] {
     if (error) return [h("p", { class: "surface-message" }, t.contractsError(error))];
     if (analysis === null) return [h("p", { class: "surface-message" }, t.contractsPending)];
     const summary = h(
@@ -91,10 +119,13 @@ export class SurfaceView {
     if (analysis.contracts.length === 0) {
       return [h("p", { class: "surface-message" }, t.contractsEmpty), summary];
     }
-    return [...analysis.contracts.map((contract) => this.contractRow(contract)), summary];
+    return [
+      ...sortContracts(analysis.contracts, dependents).map((contract) => this.contractRow(contract, dependents)),
+      summary,
+    ];
   }
 
-  private contractRow(contract: ContractChange): HTMLElement {
+  private contractRow(contract: ContractChange, dependents: SurfaceData["dependents"]): HTMLElement {
     const detail = h("span", { class: "surface-versions" });
     if (contract.note === "removed") {
       detail.append(h("span", { class: "surface-before" }, contract.before ?? ""), " · ", t.noteRemoved);
@@ -120,10 +151,21 @@ export class SurfaceView {
       h("span", { class: "surface-name" }, contract.name),
       detail,
       contract.inherited ? h("span", { class: "surface-dev" }, t.inheritedTag) : null,
-      h("span", { class: "surface-manifest" }, contract.file),
+      this.where(contract, dependents),
     );
     row.addEventListener("click", () => this.callbacks.onOpen(contract.file, contract.line ?? undefined));
     return row;
+  }
+
+  /** The file, preceded by how many files its contract reaches, when that matters. */
+  private where(contract: ContractChange, dependents: SurfaceData["dependents"]): HTMLElement {
+    const count = CALLER_FACING.has(contract.kind) ? dependents?.(contract.file) ?? null : null;
+    return h(
+      "span",
+      { class: "surface-manifest" },
+      count !== null && count > 0 ? h("span", { class: "surface-deps" }, t.dependentsCount(count), " · ") : null,
+      contract.file,
+    );
   }
 
   // ---------------------------------------------------------------- dependencies

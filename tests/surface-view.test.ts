@@ -84,6 +84,41 @@ it("a protected member wears the inherited tag; a new class shows its member cou
   expect(rows[1].textContent).toContain("4 visible members");
 });
 
+it("once the coupling is known, breaks in pivots outrank breaks in leaves, and say their reach", () => {
+  const dependents = new Map([
+    ["app/Leaf.php", 0],
+    ["app/Pivot.php", 9],
+    ["app/New.php", 3],
+  ]);
+  const { container } = renderView(
+    loaded({
+      contracts: contractAnalysis([
+        contractChange({ file: "app/Leaf.php", name: "Leaf::a" }),
+        contractChange({ file: "app/Pivot.php", name: "Pivot::b" }),
+        contractChange({ file: "app/New.php", kind: "new", name: "Fresh", before: null, after: null, members: 2 }),
+      ]),
+      dependents: (path) => dependents.get(path) ?? null,
+    }),
+  );
+  // Severity still wins (new stays last); within broken, the pivot comes first.
+  expect(rowNames(container)).toEqual(["Pivot::b", "Leaf::a", "Fresh"]);
+  const reach = [...container.querySelectorAll<HTMLElement>(".surface-deps")].map((node) => node.textContent);
+  expect(reach).toEqual(["9 dependents · "]);
+});
+
+it("without the risk scores, rows keep the analysis order and claim no reach", () => {
+  const { container } = renderView(
+    loaded({
+      contracts: contractAnalysis([
+        contractChange({ file: "app/Leaf.php", name: "Leaf::a" }),
+        contractChange({ file: "app/Pivot.php", name: "Pivot::b" }),
+      ]),
+    }),
+  );
+  expect(rowNames(container)).toEqual(["Leaf::a", "Pivot::b"]);
+  expect(container.querySelectorAll(".surface-deps").length).toBe(0);
+});
+
 it("a contract row opens its file at the declaration's line", () => {
   const { container, opened } = renderView(loaded({ contracts: contractAnalysis([contractChange({ line: 42 })]) }));
   container.querySelector<HTMLElement>(".surface-row")!.click();

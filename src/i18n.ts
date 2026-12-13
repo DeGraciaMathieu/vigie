@@ -182,6 +182,9 @@ const fr = {
   contractsError: (error: unknown) => `Contrats indisponibles : ${error}`,
   contractsSummary: (analyzed: number, unreadable: number) =>
     `${s(analyzed, "fichier analysé", "fichiers analysés")}${unreadable > 0 ? ` · ${s(unreadable, "illisible")} par la grammaire` : ""}`,
+  dependentsCount: (count: number) => s(count, "dépendant"),
+  markBrokenTitle: "Contrat cassé sur ce fichier : ses dépendants sont suspects",
+  markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
   // statistics view
   statsTab: "Statistiques",
   statsTitle: "Statistiques de la branche",
@@ -384,6 +387,9 @@ const en: typeof fr = {
   contractsError: (error) => `Contracts unavailable: ${error}`,
   contractsSummary: (analyzed, unreadable) =>
     `${s(analyzed, "file analyzed", "files analyzed")}${unreadable > 0 ? ` · ${s(unreadable, "unreadable")} by the grammar` : ""}`,
+  dependentsCount: (count) => s(count, "dependent"),
+  markBrokenTitle: "Broken contract in this file: its dependents are suspect",
+  markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
   statsClose: "Close the statistics",

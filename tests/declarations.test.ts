@@ -9,9 +9,11 @@ import {
   diffDeclarations,
   extractDeclarations,
   formatDeclaration,
+  surfaceMarks,
   type ContractIo,
   type Declaration,
 } from "../src/declarations";
+import { contractChange } from "./fixtures";
 import { fileChange } from "./fixtures";
 
 const php = (body: string) => `<?php\n${body}\n`;
@@ -243,6 +245,20 @@ it("a renamed file is compared through its old path", async () => {
   };
   const analysis = await analyzeContracts([fileChange("app/new.php", { status: "renamed", oldPath: "app/old.php" })], io);
   expect(analysis.contracts.map((change) => change.kind)).toEqual(["broken"]);
+});
+
+it("marks each file with its worst caller-facing verdict, and only those", () => {
+  const marks = surfaceMarks([
+    contractChange({ file: "a.php", kind: "default" }),
+    contractChange({ file: "a.php", kind: "broken" }),
+    contractChange({ file: "b.php", kind: "default" }),
+    contractChange({ file: "c.php", kind: "widened" }),
+    contractChange({ file: "d.php", kind: "new" }),
+  ]);
+  expect([...marks]).toEqual([
+    ["a.php", "broken"],
+    ["b.php", "default"],
+  ]);
 });
 
 it("prints declarations the way the view shows them", async () => {

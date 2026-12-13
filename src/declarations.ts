@@ -720,6 +720,19 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
   return changes;
 }
 
+/**
+ * The surface's only echo in the navigation: which files carry a broken
+ * contract (red) or a changed default (amber). One dot per file, worst wins.
+ */
+export function surfaceMarks(contracts: ContractChange[]): Map<string, "broken" | "default"> {
+  const marks = new Map<string, "broken" | "default">();
+  for (const contract of contracts) {
+    if (contract.kind !== "broken" && contract.kind !== "default") continue;
+    if (contract.kind === "broken" || !marks.has(contract.file)) marks.set(contract.file, contract.kind);
+  }
+  return marks;
+}
+
 // ---------------------------------------------------------------- driver
 
 const SEVERITY: Record<ContractChange["kind"], number> = { broken: 0, default: 1, renamed: 2, widened: 3, new: 4 };

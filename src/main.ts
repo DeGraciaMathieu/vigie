@@ -4,7 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, type DependencyChange, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
-import { analyzeContracts, type ContractAnalysis } from "./declarations";
+import { analyzeContracts, surfaceMarks, type ContractAnalysis } from "./declarations";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
 import { FileTree } from "./tree";
@@ -212,6 +212,8 @@ let surfaceError: string | undefined;
 /** null while the changed files' declarations are being read. */
 let surfaceContracts: ContractAnalysis | null = null;
 let surfaceContractsError: string | undefined;
+/** Incoming coupling per file, once the risk scores arrived. */
+let surfaceDependents: Map<string, number> | null = null;
 
 const tree = new FileTree(treeContainer, (path) => openFile(path));
 const viewer = new CodeViewer(tabBar, editorHost, {
@@ -339,6 +341,7 @@ async function loadSurface(): Promise<void> {
   surfaceError = undefined;
   surfaceContracts = null;
   surfaceContractsError = undefined;
+  changesPanel.setSurface(new Map());
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
   branchTabButton.hidden = !visible;
@@ -381,6 +384,7 @@ async function loadSurface(): Promise<void> {
     (analysis) => {
       if (token !== surfaceToken) return;
       surfaceContracts = analysis;
+      changesPanel.setSurface(surfaceMarks(analysis.contracts));
       refresh();
     },
     (error) => {
@@ -398,6 +402,7 @@ let riskToken = 0;
 async function loadRisk(): Promise<void> {
   const token = ++riskToken;
   riskScores = [];
+  surfaceDependents = null;
   changesPanel.setRisk(new RiskIndex());
   tree.setRisk(new RiskIndex());
   if (statsOpen) renderStats();
@@ -410,6 +415,9 @@ async function loadRisk(): Promise<void> {
       changesPanel.setRisk(risk);
       tree.setRisk(risk);
       if (statsOpen) renderStats();
+      // The surface weighs its contracts by incoming coupling once it is known.
+      surfaceDependents = new Map(scores.map((score) => [score.file, score.afferent]));
+      if (surfaceOpen) renderSurface();
     }
   } catch {
     // Risk is a bonus: without it the list simply stays in folder order.
@@ -497,6 +505,7 @@ function renderSurface(): void {
     dependencyError: surfaceError,
     contracts: surfaceContracts,
     contractError: surfaceContractsError,
+    dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
   });
 }
 
