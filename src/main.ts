@@ -1,10 +1,23 @@
 import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, type DependencyChange, type Review, type RiskScore, type WorkspaceInfo } from "./api";
+import { api, type DependencyChange, type FileChange, type Review, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
 import { branchSignal, type Signal } from "./signal";
+import {
+  auditKey,
+  DELETED,
+  emptyAudit,
+  fingerprint,
+  loadAudit,
+  markReviewed,
+  nextToReview,
+  reconcile,
+  saveAudit,
+  unmarkReviewed,
+  type AuditState,
+} from "./audit";
 import { analyzeContracts, type ContractAnalysis } from "./declarations";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
@@ -151,13 +164,15 @@ const diffToggle = withIcon(
   h("button", { class: "diff-toggle", title: t.originalCodeTitle, "aria-pressed": "false", hidden: true }, t.originalCode),
   icon(ICONS.diff, 14),
 );
+// The progressive audit's one gesture: mark the open file reviewed, and move on.
+const reviewButton = h("button", { class: "review-button", hidden: true });
 const changePosition = h("span", { class: "change-position" });
 const changeNav = h("div", { class: "change-nav", hidden: true }, changePosition, previousChangeButton, nextChangeButton);
 const pathBar = h(
   "div",
   { class: "pathbar", hidden: true },
   breadcrumb,
-  h("div", { class: "pathbar-right" }, changeInfo, diffToggle, changeNav, reloadFileButton),
+  h("div", { class: "pathbar-right" }, changeInfo, diffToggle, changeNav, reviewButton, reloadFileButton),
 );
 const editorHost = h("div", { class: "editor-host", hidden: true });
 const statsHost = h("div", { class: "stats-view", hidden: true });
@@ -220,6 +235,9 @@ let surfaceScores: RiskScore[] | null = null;
 /** Quality regressions, for the beacon; null while unread or unavailable. */
 let surfaceReview: Review | null = null;
 /** The settings flag: contracts and dependencies under the bulletin (off by default). */
+/** The progressive audit of the open branch, and where it is stored (null: no branch to audit). */
+let audit: AuditState = emptyAudit();
+let auditStorageKey: string | null = null;
 let surfaceDetails = ((): boolean => {
   try {
     return localStorage.getItem(SURFACE_DETAILS_KEY) === "true";
@@ -323,9 +341,101 @@ async function loadChanges(base?: string): Promise<void> {
   changesCount.hidden = changes.size === 0;
   changesCount.textContent = String(changes.size);
   renderStatus(currentTab);
+  void refreshAudit();
   void loadReview();
   void loadRisk();
   void loadSurface();
+}
+
+let auditToken = 0;
+
+/**
+ * Reads the branch's audit back and holds it against the files as they are
+ * now: a mark whose file changed falls (the agent touched it again), a mark
+ * whose file left the branch is dropped.
+ */
+async function refreshAudit(): Promise<void> {
+  const token = ++auditToken;
+  const data = changes.data;
+  if (!workspace || !data?.isRepo || !data.branch) {
+    auditStorageKey = null;
+    applyAudit(emptyAudit());
+    return;
+  }
+  const key = auditKey(workspace.root, data.branch, data.base ?? "");
+  const stored = loadAudit(key);
+  const prints = new Map<string, string | null>();
+  await Promise.all(
+    Object.keys(stored.reviewed).map(async (path) => {
+      const change = changes.get(path);
+      if (change) prints.set(path, await currentPrint(change));
+    }),
+  );
+  if (token !== auditToken) return;
+  auditStorageKey = key;
+  const reconciled = reconcile(stored, data.changes, prints);
+  saveAudit(key, reconciled);
+  applyAudit(reconciled);
+}
+
+/** The fingerprint of a changed file as it is on disk now; null when it can't be read. */
+async function currentPrint(change: FileChange): Promise<string | null> {
+  if (change.status === "deleted") return DELETED;
+  try {
+    const file = await api.readFile(change.path);
+    return file.binary || file.tooLarge ? fingerprint(String(file.size)) : fingerprint(file.content);
+  } catch {
+    return null;
+  }
+}
+
+function applyAudit(next: AuditState): void {
+  audit = next;
+  changesPanel.setAudit(next);
+  renderReviewButton();
+  updateBeacon();
+}
+
+function commitAudit(next: AuditState): void {
+  if (auditStorageKey) saveAudit(auditStorageKey, next);
+  applyAudit(next);
+}
+
+/** Marks the open file reviewed and opens the next one to review — or unmarks it. */
+async function toggleReview(): Promise<void> {
+  const tab = currentTab;
+  const change = tab?.change;
+  if (!tab || !change || !auditStorageKey) return;
+  if (tab.path in audit.reviewed) {
+    commitAudit(unmarkReviewed(audit, tab.path));
+    return;
+  }
+  const print =
+    change.status === "deleted"
+      ? DELETED
+      : tab.state
+        ? fingerprint(tab.state.doc.toString())
+        : fingerprint(String(tab.size));
+  commitAudit(markReviewed(audit, tab.path, print));
+  const risk = new RiskIndex(riskScores);
+  const next = nextToReview(changes.data?.changes ?? [], audit, (path) => risk.percent(path), tab.path);
+  // The audit is a loop: the next file to review, the riskiest first; the Bulletin once everything is read.
+  if (next) await openFile(next.path);
+  else openSurface();
+}
+
+function renderReviewButton(): void {
+  const tab = currentTab;
+  reviewButton.hidden = !tab?.change || !auditStorageKey;
+  if (reviewButton.hidden || !tab) return;
+  const reviewed = tab.path in audit.reviewed;
+  reviewButton.classList.toggle("done", reviewed);
+  reviewButton.setAttribute("aria-pressed", String(reviewed));
+  reviewButton.title = reviewed ? t.auditUndoTitle : t.auditMarkTitle(`${modKey}⏎`);
+  reviewButton.replaceChildren(
+    reviewed ? `✓ ${t.auditReviewed}` : t.auditMark,
+    reviewed ? "" : h("kbd", {}, `${modKey}⏎`),
+  );
 }
 
 /** Discards a review that finishes after a newer one started (or another folder opened). */
@@ -359,7 +469,7 @@ function updateBeacon(): void {
 }
 
 function currentSignal(): Signal | null {
-  return branchSignal(surfaceScores, surfaceContracts, surfaceDependencies, surfaceReview);
+  return branchSignal(surfaceScores, surfaceContracts, surfaceDependencies, surfaceReview, new Set(Object.keys(audit.reviewed)));
 }
 
 let surfaceToken = 0;
@@ -614,6 +724,7 @@ function renderActive(tab: Tab | null): void {
   }
   changesPanel.setActive(tab?.path ?? null);
   renderChangeInfo(tab);
+  renderReviewButton();
   diffToggle.hidden = !tab || !viewer.canShowOriginal(tab);
   renderChangeNav();
   renderStatus(tab);
@@ -838,6 +949,7 @@ onlyChangedButton.addEventListener("click", () => {
   onlyChangedButton.setAttribute("aria-pressed", String(value));
   void tree.setOnlyChanged(value);
 });
+reviewButton.addEventListener("click", () => void toggleReview());
 previousChangeButton.addEventListener("click", () => viewer.goToChange(-1));
 nextChangeButton.addEventListener("click", () => viewer.goToChange(1));
 searchTabButton.addEventListener("click", () => {
@@ -892,7 +1004,12 @@ window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   // Any other shortcut closes the ⌘P palette if it's open.
   if (quickOpen.isOpen && key !== "p" && ["f", "o", "b"].includes(key)) quickOpen.close();
-  if (key === "p" && !event.shiftKey) {
+  if (key === "enter" && !event.shiftKey) {
+    // ⌘⏎: the audit's gesture, wherever the focus is.
+    if (!currentTab?.change) return;
+    event.preventDefault();
+    void toggleReview();
+  } else if (key === "p" && !event.shiftKey) {
     event.preventDefault();
     if (workspace) void quickOpen.open();
   } else if (key === "f" && event.shiftKey) {

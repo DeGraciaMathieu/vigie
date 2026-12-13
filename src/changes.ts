@@ -1,4 +1,5 @@
 import type { ChangeStatus, FileChange, GitChanges, Review, ReviewFinding, RiskScore } from "./api";
+import { emptyAudit, type AuditState } from "./audit";
 import { ChangeTree } from "./changetree";
 import { append, basename, dirname, h } from "./dom";
 import { t } from "./i18n";
@@ -98,7 +99,7 @@ export class RiskIndex {
   }
 }
 
-type Filter = "all" | "uncommitted";
+type Filter = "all" | "todo" | "reviewed" | "uncommitted";
 type View = "list" | "tree";
 type Sort = "folder" | "risk";
 
@@ -122,6 +123,8 @@ export class ChangesPanel {
   private reviewError: string | null = null;
   private findingsByFile = new Map<string, ReviewFinding[]>();
   private risk = new RiskIndex();
+  /** The progressive audit: which files the user has reviewed, which ones came back. */
+  private audit: AuditState = emptyAudit();
   private activePath: string | null = null;
   /** Discards a Tree view whose file list arrives after a newer render. */
   private renderToken = 0;
@@ -156,6 +159,31 @@ export class ChangesPanel {
     this.risk = risk;
     this.renderHeader();
     this.renderList();
+  }
+
+  /** The progressive audit: reviewed files wear a tick, retouched ones say why they came back. */
+  setAudit(audit: AuditState): void {
+    this.audit = audit;
+    this.renderHeader();
+    this.renderList();
+  }
+
+  private isReviewed(path: string): boolean {
+    return path in this.audit.reviewed;
+  }
+
+  /** The current filter as a predicate, shared by the list and the tree. */
+  private shows(change: FileChange): boolean {
+    switch (this.filter) {
+      case "todo":
+        return !this.isReviewed(change.path);
+      case "reviewed":
+        return this.isReviewed(change.path);
+      case "uncommitted":
+        return change.uncommitted;
+      default:
+        return true;
+    }
   }
 
   /** Only when ast-metrics failed: the findings themselves live on the file rows. */
@@ -227,6 +255,7 @@ export class ChangesPanel {
 
     const changes = data.changes;
     const uncommitted = changes.filter((change) => change.uncommitted).length;
+    const reviewed = changes.filter((change) => this.isReviewed(change.path)).length;
     const additions = changes.reduce((sum, change) => sum + (change.additions ?? 0), 0);
     const deletions = changes.reduce((sum, change) => sum + (change.deletions ?? 0), 0);
 
@@ -293,6 +322,14 @@ export class ChangesPanel {
         h("span", { class: "stat-deleted" }, `−${deletions}`),
         t.summaryCommits(data.commits),
       ),
+      changes.length > 0
+        ? h(
+            "div",
+            { class: "audit-progress" },
+            h("span", {}, t.auditProgress(reviewed, changes.length)),
+            h("span", { class: "audit-bar" }, h("i", { style: `width: ${(reviewed / changes.length) * 100}%` })),
+          )
+        : null,
       changes.length > 0 ? this.qualityLine() : null,
       data.message ? h("div", { class: "changes-message" }, data.message) : null,
       changes.length > 0
@@ -303,6 +340,8 @@ export class ChangesPanel {
               "div",
               { class: "changes-filters", role: "group", "aria-label": t.filterChanges },
               filterButton("all", t.filterAll, changes.length),
+              filterButton("todo", t.filterTodo, changes.length - reviewed),
+              filterButton("reviewed", t.filterReviewed, reviewed),
               filterButton("uncommitted", t.filterUncommitted, uncommitted),
               this.view === "list" && !this.risk.empty ? sortButton() : null,
             ),
@@ -325,13 +364,19 @@ export class ChangesPanel {
       this.list.replaceChildren();
       return;
     }
-    const changes = data.changes.filter((change) => this.filter === "all" || change.uncommitted);
+    const changes = data.changes.filter((change) => this.shows(change));
     if (changes.length === 0) {
       this.list.replaceChildren(
         h(
           "div",
           { class: "changes-empty" },
-          this.filter === "uncommitted" ? t.allCommitted : t.noChangeHere,
+          this.filter === "uncommitted"
+            ? t.allCommitted
+            : this.filter === "todo"
+              ? t.allReviewed
+              : this.filter === "reviewed"
+                ? t.noneReviewed
+                : t.noChangeHere,
         ),
       );
       return;
@@ -340,7 +385,7 @@ export class ChangesPanel {
     if (this.view === "tree") {
       void this.callbacks.getFiles().then((files) => {
         if (token !== this.renderToken) return;
-        this.tree.render(files, data.changes, this.filter === "uncommitted");
+        this.tree.render(files, data.changes, (change) => this.shows(change));
         this.setActive(this.activePath);
       });
       return;
@@ -373,10 +418,12 @@ export class ChangesPanel {
   }
 
   private row(change: FileChange, prefix = "", depth?: number): HTMLElement {
+    const reviewed = this.isReviewed(change.path);
+    const retouched = this.audit.retouched.includes(change.path);
     const row = h(
       "button",
       {
-        class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}`,
+        class: `change-row${change.path === this.activePath ? " active" : ""}${change.status === "deleted" ? " is-deleted" : ""}${reviewed ? " is-reviewed" : ""}`,
         style: depth === undefined ? undefined : `--depth: ${depth}`,
         title: change.oldPath ? `${change.oldPath} → ${change.path}` : change.path,
       },
@@ -388,6 +435,8 @@ export class ChangesPanel {
         basename(change.path),
         change.oldPath ? h("span", { class: "change-old" }, ` ← ${basename(change.oldPath)}`) : null,
       ),
+      retouched ? h("span", { class: "retouched-tag", title: t.retouchedTitle }, t.retouchedTag) : null,
+      reviewed ? h("span", { class: "reviewed-tick", title: t.reviewedTitle, "aria-label": t.reviewedTitle }, "✓") : null,
       this.qualityIndicator(change.path),
       lineStats(change),
     );

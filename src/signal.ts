@@ -56,8 +56,10 @@ export interface Signal {
   level: "none" | "weak" | "strong";
   /** One sentence: the strongest crossing, then a count of the rest. */
   reason: BulletinSpan[];
-  /** Strongest first. */
+  /** What is left to review, strongest first. */
   events: BranchEvent[];
+  /** Events of files the user reviewed: acquitted, out of the signal's count. */
+  acquitted: BranchEvent[];
 }
 
 const KIND_ORDER: Record<EventKind, number> = { broken: 0, drop: 1, default: 2, regression: 3, dependency: 4 };
@@ -93,6 +95,7 @@ export function branchSignal(
   contracts: ContractAnalysis | null,
   dependencies: DependencyChange[] | null,
   review: Review | null,
+  reviewed: ReadonlySet<string> = new Set(),
 ): Signal | null {
   // Still reading: no verdict is invented while an instrument is silent.
   if (scores === null || contracts === null || dependencies === null) return null;
@@ -169,16 +172,28 @@ export function branchSignal(
       a.name.localeCompare(b.name),
   );
 
-  if (events.length > 0) {
-    const level = events[0].weight === "strong" ? "strong" : "weak";
-    return { level, reason: [...lead(events[0]), ...(events.length > 1 ? t.signalOthers(events.length - 1) : [])], events };
+  // A reviewed file's events are acquitted: they stay readable, out of the count.
+  const acquitted = events.filter((event) => reviewed.has(event.file));
+  const open = events.filter((event) => !reviewed.has(event.file));
+  if (open.length > 0) {
+    const level = open[0].weight === "strong" ? "strong" : "weak";
+    return { level, reason: [...lead(open[0]), ...(open.length > 1 ? t.signalOthers(open.length - 1) : [])], events: open, acquitted };
   }
+  const left = branch.filter((score) => !reviewed.has(score.file));
   // No event, but the branch walks dangerous ground: worth knowing, not worth worrying.
-  const exposed = [...branch].sort((a, b) => b.score - a.score).find((score) => isDangerous(TERRAIN[silhouette(score)]));
+  const exposed = [...left].sort((a, b) => b.score - a.score).find((score) => isDangerous(TERRAIN[silhouette(score)]));
   if (exposed) {
-    return { level: "weak", reason: t.signalTouched(basename(exposed.file), TERRAIN[silhouette(exposed)]), events };
+    return {
+      level: "weak",
+      reason: t.signalTouched(basename(exposed.file), TERRAIN[silhouette(exposed)]),
+      events: open,
+      acquitted,
+    };
   }
-  return { level: "none", reason: t.signalNone(branch.length), events };
+  if (left.length === 0 && branch.length > 0) {
+    return { level: "none", reason: t.signalAllReviewed(branch.length), events: open, acquitted };
+  }
+  return { level: "none", reason: t.signalNone(left.length), events: open, acquitted };
 }
 
 /** The strongest crossing, said: what happened, on which ground. */

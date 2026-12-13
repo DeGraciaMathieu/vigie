@@ -93,3 +93,32 @@ it("no event, no dangerous ground: no signal", () => {
   expect(signal.level).toBe("none");
   expect(text(signal.reason)).toBe("No event, no dangerous ground: nothing the instruments see across 2 files.");
 });
+
+// ---------------------------------------------------------------- the progressive audit
+
+it("a reviewed file's events are acquitted: out of the count, still readable", () => {
+  const signal = branchSignal(
+    terrain,
+    contractAnalysis([]),
+    [],
+    review([drop(calm.file, 65, 59), drop(hotspot.file, 96, 53)]),
+    new Set([hotspot.file]),
+  )!;
+  // The hotspot's drop is reviewed: only the calm one is left, and the signal steps down.
+  expect(signal.level).toBe("weak");
+  expect(signal.events.map((event) => event.name)).toEqual(["PostCommentController.php"]);
+  expect(signal.acquitted.map((event) => event.name)).toEqual(["DiscordWebhookChannel.php"]);
+});
+
+it("once everything is reviewed, the signal goes out and says so", () => {
+  const signal = branchSignal(
+    terrain,
+    contractAnalysis([]),
+    [],
+    review([drop(hotspot.file, 96, 53)]),
+    new Set(terrain.map((score) => score.file)),
+  )!;
+  expect(signal.level).toBe("none");
+  expect(text(signal.reason)).toBe("Everything is reviewed: the branch's 4 files.");
+  expect(signal.acquitted).toHaveLength(1);
+});

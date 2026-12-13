@@ -18,7 +18,7 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   contracts: contractAnalysis([]),
   scores: [],
   details: true,
-  signal: { level: "none", reason: [{ text: "nothing the instruments see." }], events: [] },
+  signal: { level: "none", reason: [{ text: "nothing the instruments see." }], events: [], acquitted: [] },
   ...surface,
 });
 
@@ -300,7 +300,7 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, signal: { level: "none", reason: [], events: [] } }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, signal: { level: "none", reason: [], events: [], acquitted: [] } }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });
@@ -346,6 +346,7 @@ it("the signal opens the page: a color, a word, the crossing — and an honest p
         level: "strong",
         reason: [{ text: "DiscordWebhookChannel.php", tone: "file" }, { text: ", already the branch's hotspot, loses 43 points of maintainability." }],
         events: [event()],
+        acquitted: [],
       },
     }),
   ).container;
@@ -371,7 +372,7 @@ it("the events say what the branch did, each on its ground, five before unfoldin
     event({ kind: "regression", name: "Topic.php", file: "app/Models/Topic.php", cause: "quality", terrain: "calme", values: null, weight: "weak" }),
     event({ kind: "dependency", name: "dompdf/dompdf", file: "composer.json", cause: "dep-added", terrain: null, dependents: null, values: null, detail: "^2.0", weight: "weak" }),
   ];
-  const { container, opened } = renderView(loaded({ signal: { level: "strong", reason: [], events } }));
+  const { container, opened } = renderView(loaded({ signal: { level: "strong", reason: [], events, acquitted: [] } }));
   const card = container.querySelector<HTMLElement>(".events-card")!;
   const rows = () => [...card.querySelectorAll<HTMLElement>(".event-row")];
   expect(rows()).toHaveLength(5);
@@ -394,7 +395,7 @@ it("the events say what the branch did, each on its ground, five before unfoldin
 });
 
 it("no event, said plainly", () => {
-  const { container } = renderView(loaded({ signal: { level: "none", reason: [], events: [] } }));
+  const { container } = renderView(loaded({ signal: { level: "none", reason: [], events: [], acquitted: [] } }));
   expect(container.querySelector(".events-card")!.textContent).toContain("No event.");
 });
 
@@ -405,7 +406,7 @@ it("the terrain holds the bulletin; a sentence the branch acted on carries its e
         riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, hotspot: 1, maintainability: 53 }),
         riskScore({ file: "app/Console/Kernel.php", onBranch: true, maintainability: 105 }),
       ],
-      signal: { level: "strong", reason: [], events: [event()] },
+      signal: { level: "strong", reason: [], events: [event()], acquitted: [] },
     }),
   );
   const terrain = container.querySelector<HTMLElement>(".terrain-card")!;
@@ -413,4 +414,19 @@ it("the terrain holds the bulletin; a sentence the branch acted on carries its e
   const phrase = terrain.querySelector<HTMLElement>(".bulletin-phrase")!;
   expect(phrase.textContent).toContain("DiscordWebhookChannel.php concentrates the branch's risk");
   expect(phrase.querySelector(".event-tag")!.textContent).toBe("drop");
+});
+
+it("the events of reviewed files wait, greyed, behind a fold", () => {
+  const { container } = renderView(
+    loaded({ signal: { level: "none", reason: [], events: [], acquitted: [event()] } }),
+  );
+  const card = container.querySelector<HTMLElement>(".events-card")!;
+  expect(card.textContent).toContain("No event left to review.");
+  expect(card.querySelector(".event-row")).toBeNull();
+  const fold = card.querySelector<HTMLElement>(".acquitted-fold")!;
+  expect(fold.textContent).toBe("▸ Reviewed (1)");
+  fold.click();
+  const rows = [...container.querySelectorAll<HTMLElement>(".events-card .event-row")];
+  expect(rows).toHaveLength(1);
+  expect(rows[0].classList.contains("event-acquitted")).toBe(true);
 });
