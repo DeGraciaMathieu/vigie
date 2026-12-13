@@ -105,7 +105,7 @@ it("shows the contracts first, as the analysis ordered them, with their verdict"
   expect(chips[1]).toContain("widened");
 });
 
-it("a broken contract shows both signatures, stripped of the name the row already says", () => {
+it("a breaking contract shows both signatures, stripped of the name the row already says", () => {
   const { container } = renderView(loaded({ contracts: contractAnalysis([contractChange()]) }));
   const row = container.querySelector<HTMLElement>(".surface-row")!;
   expect(row.querySelector(".surface-before")!.textContent).toBe("(): float");
@@ -165,7 +165,7 @@ it("once the coupling is known, breaks in pivots outrank breaks in leaves, and s
       dependents: (path) => dependents.get(path) ?? null,
     }),
   );
-  // Severity still wins (new stays last); within broken, the pivot comes first.
+  // Severity still wins (new stays last); within breaking, the pivot comes first.
   expect(rowNames(container)).toEqual(["Pivot::b", "Leaf::a", "Fresh"]);
   const reach = [...container.querySelectorAll<HTMLElement>(".surface-deps")].map((node) => node.textContent);
   expect(reach).toEqual(["9 dependents · "]);
@@ -221,9 +221,9 @@ it("the verdict chips filter the rows, and an empty verdict is disabled", () => 
     )!;
   expect(chip("renamed?").disabled).toBe(true);
   expect(chip("All").textContent).toBe("All 2");
-  chip("broken").click();
+  chip("breaking").click();
   expect(rowNames(container)).toEqual(["Invoice::total"]);
-  chip("broken").click(); // a second click comes back to everything
+  chip("breaking").click(); // a second click comes back to everything
   expect(rowNames(container)).toEqual(["Invoice::total", "User.isStaff"]);
 });
 
@@ -319,11 +319,11 @@ it("without the details flag, the branch view is the bulletin alone", () => {
 
 it("the beacon opens the page: a color, a word, the reason — and an honest pending state", () => {
   const broken = renderView(
-    loaded({ beacon: { state: "break", reason: "2 broken contracts — 9 dependent files affected." } }),
+    loaded({ beacon: { state: "break", reason: "2 breaking contracts — 9 dependent files to check." } }),
   ).container;
   const beacon = broken.querySelector<HTMLElement>(".surface-beacon")!;
   expect(beacon.className).toContain("beacon-break");
-  expect(beacon.querySelector(".beacon-word")!.textContent).toBe("It breaks");
+  expect(beacon.querySelector(".beacon-word")!.textContent).toBe("Breaking");
   expect(beacon.querySelector(".beacon-why")!.textContent).toContain("9 dependent files");
 
   const pending = renderView(loaded({ beacon: null })).container;

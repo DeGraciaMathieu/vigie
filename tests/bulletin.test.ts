@@ -98,7 +98,7 @@ it("breaks on a broken contract, and says its reach through the coupling", () =>
     (path) => (path === "app/Models/Invoice.php" ? 9 : 0),
   )!;
   expect(beacon.state).toBe("break");
-  expect(beacon.reason).toBe("2 broken contracts — 9 dependent files affected.");
+  expect(beacon.reason).toBe("2 breaking contracts — 9 dependent files to check.");
 });
 
 it("watches when nothing breaks but the instruments saw something", () => {
@@ -110,7 +110,7 @@ it("watches when nothing breaks but the instruments saw something", () => {
   )!;
   expect(beacon.state).toBe("watch");
   // One changed default, one hotspot (DiscordWebhookChannel), one dependency move.
-  expect(beacon.reason).toBe("1 changed default, 1 hotspot and 1 dependency move — nothing breaks.");
+  expect(beacon.reason).toBe("1 changed default, 1 hotspot and 1 dependency move — nothing breaking.");
 });
 
 it("a dev or version-only dependency move does not light the beacon", () => {
