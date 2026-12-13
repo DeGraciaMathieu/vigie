@@ -1395,6 +1395,7 @@ kbd {
 
 .changes-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -1402,6 +1403,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   background: transparent;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
@@ -2617,4 +2619,105 @@ th.stats-cell-num {
   border-color: color-mix(in srgb, var(--deleted) 35%, transparent);
   background: color-mix(in srgb, var(--deleted) 10%, transparent);
   color: var(--deleted);
+}
+
+
+/* ---------------------------------------------------------------- the progressive audit */
+
+/* The audit's gesture, in the open file's bar. */
+.review-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  background: transparent;
+  border-radius: 7px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.review-button:hover {
+  background: var(--accent-bg);
+}
+
+.review-button.done {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.review-button kbd {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/* Where the audit stands, under the branch summary. */
+.audit-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 2px 0 6px;
+}
+
+.audit-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.audit-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-bar i {
+    transition: none;
+  }
+}
+
+/* A reviewed file steps back; its tick says why. */
+.change-row.is-reviewed .change-name {
+  color: var(--text-faint);
+}
+
+.reviewed-tick {
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* A file whose mark fell: the agent touched it again since the review. */
+.retouched-tag {
+  flex: none;
+  font-size: 10.5px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+/* Acquitted events: readable, out of the count. */
+.acquitted-fold {
+  background: none;
+  border: 0;
+  padding: 8px 0 2px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.event-acquitted {
+  opacity: 0.5;
 }

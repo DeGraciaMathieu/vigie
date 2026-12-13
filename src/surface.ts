@@ -120,6 +120,8 @@ export class SurfaceView {
   private readonly openPhrases = new Set<string>();
   /** The events list shows its first entries; the rest unfold on demand. */
   private eventsUnfolded = false;
+  /** The acquitted events, those of reviewed files, wait behind a fold. */
+  private acquittedUnfolded = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -208,12 +210,35 @@ export class SurfaceView {
         this.renderWith();
       });
     }
+    // Acquitted, not erased: the events of reviewed files stay readable, greyed, behind a fold.
+    const acquitted = signal.acquitted;
+    let fold: HTMLElement | null = null;
+    if (acquitted.length > 0) {
+      fold = h(
+        "button",
+        { class: "acquitted-fold", "aria-expanded": String(this.acquittedUnfolded) },
+        `${this.acquittedUnfolded ? "▾" : "▸"} ${t.acquittedFold(acquitted.length)}`,
+      );
+      fold.addEventListener("click", () => {
+        this.acquittedUnfolded = !this.acquittedUnfolded;
+        this.renderWith();
+      });
+    }
+    const empty = acquitted.length > 0 ? t.eventsAllReviewed : t.eventsEmpty;
     return h(
       "section",
       { class: "surface-card events-card" },
       this.blockHead(t.eventsTitle, t.eventsSubtitle),
-      ...(events.length === 0 ? [h("p", { class: "surface-message" }, t.eventsEmpty)] : rows),
+      ...(events.length === 0 ? [h("p", { class: "surface-message" }, empty)] : rows),
       more,
+      fold,
+      ...(this.acquittedUnfolded
+        ? acquitted.map((event) => {
+            const row = this.eventRow(event);
+            row.classList.add("event-acquitted");
+            return row;
+          })
+        : []),
     );
   }
 

@@ -115,3 +115,28 @@ it("rows carry no dot: neither uncommitted work nor surface echoes", () => {
   // The filter still counts and isolates the uncommitted work.
   expect(container.textContent).toContain("Uncommitted1");
 });
+
+it("the audit shows its progress, filters what is left, ticks what is reviewed and tags what came back", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const panel = new ChangesPanel(container, {
+    onOpen: () => {},
+    onBaseChange: () => {},
+    onRefresh: () => {},
+    getFiles: async () => [],
+  });
+  panel.render(new ChangeIndex(gitChanges([fileChange("app/A.php"), fileChange("app/B.php"), fileChange("app/C.php")])));
+  clickButton(container, "List");
+  panel.setAudit({ reviewed: { "app/A.php": "p1" }, retouched: ["app/B.php"] });
+
+  expect(container.querySelector(".audit-progress")!.textContent).toBe("1 / 3 reviewed");
+  expect(row(container, "app/A.php").querySelector(".reviewed-tick")).not.toBeNull();
+  expect(row(container, "app/B.php").querySelector(".retouched-tag")!.textContent).toBe("retouched");
+  expect(row(container, "app/C.php").querySelector(".reviewed-tick, .retouched-tag")).toBeNull();
+
+  clickButton(container, "To review");
+  const shown = () => [...container.querySelectorAll<HTMLElement>(".change-row")].map((element) => element.dataset.path);
+  expect(shown()).toEqual(["app/B.php", "app/C.php"]);
+  clickButton(container, "Reviewed");
+  expect(shown()).toEqual(["app/A.php"]);
+});

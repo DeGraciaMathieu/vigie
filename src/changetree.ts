@@ -59,15 +59,16 @@ export class ChangeTree {
 
   private root = dirNode("");
   private changes = new Map<string, FileChange>();
-  private onlyUncommitted = false;
+  private shows: (change: FileChange) => boolean = () => true;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly changeRow: ChangeRow,
   ) {}
 
-  render(paths: string[], changes: FileChange[], onlyUncommitted: boolean): void {
-    this.onlyUncommitted = onlyUncommitted;
+  /** `shows` is the panel's filter: the tree keeps the folders that lead to a shown change. */
+  render(paths: string[], changes: FileChange[], shows: (change: FileChange) => boolean): void {
+    this.shows = shows;
     this.changes = new Map(changes.map((change) => [change.path, change]));
     this.root = buildTree(paths, this.changes, (change) => this.isShown(change));
     this.redraw();
@@ -86,7 +87,7 @@ export class ChangeTree {
   }
 
   private isShown(change: FileChange): boolean {
-    return !this.onlyUncommitted || change.uncommitted;
+    return this.shows(change);
   }
 
   private changedDirs(node: DirNode): DirNode[] {
