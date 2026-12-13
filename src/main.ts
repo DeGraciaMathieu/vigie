@@ -1,7 +1,7 @@
 import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, type DependencyChange, type FileChange, type Review, type RiskScore, type WorkspaceInfo } from "./api";
+import { api, type DependencyChange, type FileChange, type GitChanges, type Review, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
 import { branchSignal, type Signal } from "./signal";
@@ -19,6 +19,7 @@ import {
   type AuditState,
 } from "./audit";
 import { analyzeContracts, type ContractAnalysis } from "./declarations";
+import { branchPrint } from "./freshness";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
 import { FileTree } from "./tree";
@@ -279,6 +280,7 @@ async function openWorkspace(path: string): Promise<boolean> {
     return false;
   }
   rememberRecent(workspace);
+  measuredPrint = null;
   filesPromise = null;
   fileCount = null;
   workspaceLabel.replaceChildren(
@@ -302,19 +304,41 @@ async function openWorkspace(path: string): Promise<boolean> {
   return true;
 }
 
-/** Reads the branch's Git changes and updates everything that shows them. */
-async function loadChanges(base?: string): Promise<void> {
-  if (!workspace) return;
+/** The branch the instruments last measured (see freshness.ts); null: measure on the next look. */
+let measuredPrint: string | null = null;
+
+interface LoadOptions {
+  /**
+   * The same branch is being measured again: what is shown stays until the
+   * new measures land, rather than blanking out and coming back.
+   */
+  keep?: boolean;
+  /** A mere look (coming back to the window): nothing runs if the branch didn't move. */
+  onlyIfMoved?: boolean;
+}
+
+/**
+ * Reads the branch's Git changes and updates everything that shows them.
+ * Returns false when the branch hadn't moved and nothing was redone.
+ */
+async function loadChanges(base?: string, options: LoadOptions = {}): Promise<boolean> {
+  if (!workspace) return false;
   const root = workspace.root;
   const requested = base ?? localStorage.getItem(BASE_KEY(root));
   try {
     const data = await api.gitChanges(requested);
-    if (workspace?.root !== root) return; // another folder was opened in the meantime
+    if (workspace?.root !== root) return false; // another folder was opened in the meantime
+    const print = await currentBranchPrint(data);
+    if (workspace?.root !== root) return false;
+    if (options.onlyIfMoved && print !== null && print === measuredPrint) return false;
+    measuredPrint = print;
     changes = new ChangeIndex(data);
   } catch (error) {
+    measuredPrint = null;
     changes = new ChangeIndex(null);
     toast(t.gitError(error));
   }
+  const keep = options.keep ?? false;
   changesPanel.render(changes);
   changesPanel.setActive(currentTab?.path ?? null);
   tree.setChanges(changes);
@@ -322,9 +346,30 @@ async function loadChanges(base?: string): Promise<void> {
   changesCount.textContent = String(changes.size);
   renderStatus(currentTab);
   void refreshAudit();
-  void loadReview();
-  void loadRisk();
-  void loadSurface();
+  void loadReview(keep);
+  void loadRisk(keep);
+  void loadSurface(keep);
+  return true;
+}
+
+/** The branch as it is now, Git and the content of its changed files: see freshness.ts. */
+async function currentBranchPrint(data: GitChanges): Promise<string | null> {
+  if (!data.isRepo) return null;
+  const contents = new Map<string, string | null>();
+  await Promise.all(
+    data.changes
+      .filter((change) => change.status !== "deleted")
+      .map(async (change) => {
+        try {
+          const file = await api.readFile(change.path);
+          // A binary or very large file vouches by its size, as the audit does.
+          contents.set(change.path, file.binary || file.tooLarge ? `\u0000size:${file.size}` : file.content);
+        } catch {
+          contents.set(change.path, null);
+        }
+      }),
+  );
+  return branchPrint(data, contents);
 }
 
 let auditToken = 0;
@@ -422,13 +467,17 @@ function renderReviewButton(): void {
 let reviewToken = 0;
 
 /** Asks ast-metrics what the branch did to the code's quality, in the background. */
-async function loadReview(): Promise<void> {
+async function loadReview(keep = false): Promise<void> {
   const token = ++reviewToken;
-  changesPanel.setReview(null);
-  surfaceReview = null;
-  updateBeacon();
   const data = changes.data;
-  if (!workspace || !data?.isRepo || !data.mergeBase || changes.size === 0) return;
+  const reviewable = Boolean(workspace && data?.isRepo && data.mergeBase && changes.size > 0);
+  // Kept while the same branch is measured again; cleared when there is nothing left to review.
+  if (!keep || !reviewable) {
+    changesPanel.setReview(null);
+    surfaceReview = null;
+    updateBeacon();
+  }
+  if (!reviewable) return;
   try {
     const review = await api.codeReview();
     if (token === reviewToken) {
@@ -457,10 +506,12 @@ let surfaceToken = 0;
 const EMPTY_CONTRACTS: ContractAnalysis = { contracts: [], analyzedFiles: 0, unreadableFiles: [], skippedFiles: 0 };
 
 /** The contracts and dependencies the branch changes: read for the signal and its events, never shown raw. */
-async function loadSurface(): Promise<void> {
+async function loadSurface(keep = false): Promise<void> {
   const token = ++surfaceToken;
-  surfaceDependencies = null;
-  surfaceContracts = null;
+  if (!keep) {
+    surfaceDependencies = null;
+    surfaceContracts = null;
+  }
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
   bulletinButton.hidden = !visible;
@@ -510,14 +561,16 @@ async function loadSurface(): Promise<void> {
 let riskToken = 0;
 
 /** Risk of every file (churn × complexity): hotspots in the changes, the tree and the statistics. */
-async function loadRisk(): Promise<void> {
+async function loadRisk(keep = false): Promise<void> {
   const token = ++riskToken;
-  riskScores = [];
-  surfaceScores = null;
-  changesPanel.setRisk(new RiskIndex());
-  tree.setRisk(new RiskIndex());
-  if (statsOpen) renderStats();
-  if (surfaceOpen) renderSurface();
+  if (!keep) {
+    riskScores = [];
+    surfaceScores = null;
+    changesPanel.setRisk(new RiskIndex());
+    tree.setRisk(new RiskIndex());
+    if (statsOpen) renderStats();
+    if (surfaceOpen) renderSurface();
+  }
   if (!workspace) return;
   try {
     const scores = await api.riskScores();
@@ -533,18 +586,27 @@ async function loadRisk(): Promise<void> {
   } catch {
     // Risk is a bonus: the lists stay in folder order, the bulletin says so.
     if (token === riskToken) {
+      // Scores kept from an earlier look would no longer match the branch.
+      riskScores = [];
+      changesPanel.setRisk(new RiskIndex());
+      tree.setRisk(new RiskIndex());
+      if (statsOpen) renderStats();
       surfaceScores = [];
       updateBeacon();
     }
   }
 }
 
-/** Rereads Git, the file list and the displayed file: after the agent has run. */
-async function refreshChanges(base?: string): Promise<void> {
+/**
+ * Rereads Git, the file list and the displayed file: after the agent has run.
+ * `onlyIfMoved`: a mere look, which redoes nothing if the branch didn't move.
+ * A new base measures another branch: what was shown goes.
+ */
+async function refreshChanges(base?: string, onlyIfMoved = false): Promise<void> {
   // Started before Git, so the Tree view counts the files created by the agent.
   void getFiles(true);
-  await loadChanges(base);
-  if (currentTab) await viewer.reload();
+  const moved = await loadChanges(base, { keep: base === undefined, onlyIfMoved });
+  if (moved && currentTab) await viewer.reload();
   if (!currentTab) renderWelcome();
 }
 
@@ -925,7 +987,7 @@ searchTabButton.addEventListener("click", () => {
 refreshTreeButton.addEventListener("click", () => {
   void tree.refresh();
   void getFiles(true);
-  void loadChanges();
+  void loadChanges(undefined, { keep: true });
 });
 reloadFileButton.addEventListener("click", () => void refreshChanges());
 diffToggle.addEventListener("click", () => {
@@ -942,12 +1004,13 @@ themeButtons.dark.addEventListener("click", () => chooseTheme("dark"));
 themeButtons.light.addEventListener("click", () => chooseTheme("light"));
 languageButtons.en.addEventListener("click", () => chooseLanguage("en"));
 languageButtons.fr.addEventListener("click", () => chooseLanguage("fr"));
-// Coming back to Vigie rereads Git and the displayed file: the agent may have run in the meantime.
+// Coming back to Vigie rereads Git: the agent may have run in the meantime.
+// The heavy instruments and the displayed file only follow if the branch moved.
 let refreshing = false;
 void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
   if (!focused || !workspace || refreshing) return;
   refreshing = true;
-  void refreshChanges().finally(() => (refreshing = false));
+  void refreshChanges(undefined, true).finally(() => (refreshing = false));
 });
 document.addEventListener("pointerdown", (event) => {
   if (!settings.contains(event.target as Node)) toggleSettings(false);
