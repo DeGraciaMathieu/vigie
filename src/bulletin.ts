@@ -1,6 +1,6 @@
 import type { DependencyChange, Review, RiskScore } from "./api";
 import { basename } from "./dom";
-import type { ContractAnalysis } from "./declarations";
+import type { Cause, ContractAnalysis, ContractChange } from "./declarations";
 import { t, type BulletinSpan } from "./i18n";
 
 /**
@@ -127,6 +127,30 @@ export const phraseText = (entry: Phrase): string => entry.spans.map((span) => s
 export interface Beacon {
   state: "ok" | "watch" | "break";
   reason: string;
+  /** The declarations behind a red or amber beacon, widest reach first. */
+  culprits: Culprit[];
+}
+
+/** A declaration the beacon names: what changed, where, and how far it reaches. */
+export interface Culprit {
+  name: string;
+  file: string;
+  /** null for a removed declaration: the file opens at its top. */
+  line: number | null;
+  cause: Cause | null;
+  dependents: number | null;
+}
+
+function culprits(contracts: ContractChange[], dependents?: (path: string) => number | null): Culprit[] {
+  return contracts
+    .map((contract) => ({
+      name: contract.name,
+      file: contract.file,
+      line: contract.line,
+      cause: contract.cause,
+      dependents: dependents ? dependents(contract.file) : null,
+    }))
+    .sort((a, b) => (b.dependents ?? -1) - (a.dependents ?? -1) || a.name.localeCompare(b.name));
 }
 
 export function branchBeacon(
@@ -147,16 +171,21 @@ export function branchBeacon(
     const reach = dependents
       ? files.reduce((sum, file) => sum + Math.max(0, dependents(file) ?? 0), 0)
       : null;
-    return { state: "break", reason: t.beaconBreak(broken.length, critical, reach) };
+    return { state: "break", reason: t.beaconBreak(broken.length, critical, reach), culprits: culprits(broken, dependents) };
   }
 
-  const defaults = contracts.contracts.filter((contract) => contract.kind === "default").length;
+  const changedDefaults = contracts.contracts.filter((contract) => contract.kind === "default");
+  const defaults = changedDefaults.length;
   const hotspots = branch.filter((score) => score.hotspot >= 0.66).length;
   const medium = review?.regressions.filter((finding) => finding.severity === "medium").length ?? 0;
   const moved = dependencies.filter((dependency) => !dependency.dev && dependency.kind !== "updated").length;
   if (defaults + hotspots + medium + moved > 0) {
-    return { state: "watch", reason: t.beaconWatch(defaults, hotspots, medium, moved) };
+    return {
+      state: "watch",
+      reason: t.beaconWatch(defaults, hotspots, medium, moved),
+      culprits: culprits(changedDefaults, dependents),
+    };
   }
 
-  return { state: "ok", reason: t.beaconOk(branch.length) };
+  return { state: "ok", reason: t.beaconOk(branch.length), culprits: [] };
 }

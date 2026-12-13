@@ -212,8 +212,6 @@ const fr = {
             ? s(count, "constante")
             : s(count, "membre"),
   noteExhaustive: "les match exhaustifs sont concernés",
-  markBrokenTitle: "Contrat cassant sur ce fichier : ses dépendants sont à vérifier",
-  markDefaultTitle: "Défaut changé sur ce fichier : comportement modifié à signature constante",
   // branch bulletin (statistics view)
   bulletinTitle: "Le bulletin",
   bulletinToggleNumbers: "voir les chiffres",
@@ -308,6 +306,21 @@ const fr = {
   beaconBreakWord: "Cassant",
   beaconPendingWord: "Lecture en cours",
   beaconPending: "Les instruments lisent encore…",
+  beaconMore: (count: number) => `et ${count} ${count > 1 ? "autres" : "autre"}`,
+  beaconFold: "replier",
+  beaconOpen: (file: string, line: number | null) => `Ouvrir ${file}${line ? `, ligne ${line}` : ""}`,
+  cause: {
+    removed: "disparaît",
+    type: "change de type",
+    "param-required": "paramètre requis ajouté",
+    "param-removed": "paramètre retiré",
+    visibility: "devient protégé",
+    static: "change de statique",
+    modifiers: "change de modificateurs",
+    definition: "définition modifiée",
+    default: "valeur par défaut changée",
+    value: "valeur changée",
+  } as Record<string, string>,
   beaconOk: (count: number) => `${s(count, "fichier analysé", "fichiers analysés")} — rien que les instruments voient.`,
   beaconBreak: (broken: number, critical: number, reach: number | null) => {
     const parts = [
@@ -352,7 +365,6 @@ const fr = {
   statsLinesTitle: "Lignes logiques (hors commentaires et ponctuation)",
   statsDependents: "Dépendants",
   statsDependentsTitle: "Fichiers qui dépendent de celui-ci",
-  containsUncommitted: "Contient du travail pas encore commité",
   newDirTitle: "Dossier créé par la branche",
   newDir: "nouveau",
   dirRatio: (shown: number, total: number) => `${shown} fichier(s) modifié(s) sur ${total}`,
@@ -547,8 +559,6 @@ const en: typeof fr = {
             ? s(count, "constant")
             : s(count, "member"),
   noteExhaustive: "exhaustive matches are affected",
-  markBrokenTitle: "Breaking contract in this file: its dependents are worth checking",
-  markDefaultTitle: "Changed default in this file: behavior moved at a constant signature",
   bulletinTitle: "The bulletin",
   bulletinToggleNumbers: "see the numbers",
   bulletinEmpty: "No branch file is scored.",
@@ -641,6 +651,21 @@ const en: typeof fr = {
   beaconBreakWord: "Breaking",
   beaconPendingWord: "Still reading",
   beaconPending: "The instruments are still reading…",
+  beaconMore: (count) => `and ${count} more`,
+  beaconFold: "fold",
+  beaconOpen: (file, line) => `Open ${file}${line ? `, line ${line}` : ""}`,
+  cause: {
+    removed: "removed",
+    type: "type changed",
+    "param-required": "required parameter added",
+    "param-removed": "parameter removed",
+    visibility: "now protected",
+    static: "static changed",
+    modifiers: "modifiers changed",
+    definition: "definition changed",
+    default: "default value changed",
+    value: "value changed",
+  },
   beaconOk: (count) => `${s(count, "file analyzed", "files analyzed")} — nothing the instruments see.`,
   beaconBreak: (broken, critical, reach) => {
     const parts = [
@@ -684,7 +709,6 @@ const en: typeof fr = {
   statsLinesTitle: "Logical lines (comments and punctuation aside)",
   statsDependents: "Dependents",
   statsDependentsTitle: "Files that depend on this one",
-  containsUncommitted: "Contains uncommitted work",
   newDirTitle: "Folder created by the branch",
   newDir: "new",
   dirRatio: (shown, total) => `${shown} of ${total} file(s) changed`,

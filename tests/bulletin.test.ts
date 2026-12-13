@@ -123,3 +123,32 @@ it("a dev or version-only dependency move does not light the beacon", () => {
   )!;
   expect(beacon.state).toBe("ok");
 });
+
+it("the beacon carries its culprits, widest reach first", () => {
+  const beacon = branchBeacon(
+    branch,
+    contractAnalysis([
+      contractChange({ name: "Leaf::a", file: "app/Leaf.php", cause: "removed" }),
+      contractChange({ name: "Invoice::total", file: "app/Models/Invoice.php", cause: "type" }),
+    ]),
+    [],
+    null,
+    (path) => (path === "app/Models/Invoice.php" ? 9 : 0),
+  )!;
+  expect(beacon.culprits.map((culprit) => [culprit.name, culprit.cause, culprit.dependents])).toEqual([
+    ["Invoice::total", "type", 9],
+    ["Leaf::a", "removed", 0],
+  ]);
+});
+
+it("an amber beacon names the changed defaults only; a green one names nobody", () => {
+  const watch = branchBeacon(
+    branch,
+    contractAnalysis([contractChange({ kind: "default", name: "Money::format", cause: "default" })]),
+    [],
+    null,
+  )!;
+  expect(watch.culprits.map((culprit) => culprit.name)).toEqual(["Money::format"]);
+  const ok = branchBeacon(branch.slice(-1), contractAnalysis([]), [], null)!;
+  expect(ok.culprits).toEqual([]);
+});

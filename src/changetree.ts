@@ -12,7 +12,6 @@ interface DirNode {
   total: number;
   /** Files in the subtree added by the branch: if all of them were added, it's a new folder. */
   added: number;
-  uncommitted: boolean;
   /** Changes in the subtree kept by the filter. */
   shown: number;
 }
@@ -21,7 +20,7 @@ interface DirNode {
 export type ChangeRow = (change: FileChange, prefix: string, depth: number) => HTMLElement;
 
 function dirNode(path: string): DirNode {
-  return { path, name: basename(path), dirs: new Map(), files: [], total: 0, added: 0, uncommitted: false, shown: 0 };
+  return { path, name: basename(path), dirs: new Map(), files: [], total: 0, added: 0, shown: 0 };
 }
 
 function buildTree(paths: string[], changes: Map<string, FileChange>, isShown: (change: FileChange) => boolean): DirNode {
@@ -33,7 +32,6 @@ function buildTree(paths: string[], changes: Map<string, FileChange>, isShown: (
     const visit = (dir: DirNode) => {
       dir.total++;
       if (change?.status === "added") dir.added++;
-      if (change?.uncommitted) dir.uncommitted = true;
       if (change && isShown(change)) dir.shown++;
     };
     visit(node);
@@ -62,17 +60,14 @@ export class ChangeTree {
   private root = dirNode("");
   private changes = new Map<string, FileChange>();
   private onlyUncommitted = false;
-  /** Dot on folders holding uncommitted work: only when the list mixes both states. */
-  private showUncommittedDot = false;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly changeRow: ChangeRow,
   ) {}
 
-  render(paths: string[], changes: FileChange[], onlyUncommitted: boolean, showUncommittedDot = false): void {
+  render(paths: string[], changes: FileChange[], onlyUncommitted: boolean): void {
     this.onlyUncommitted = onlyUncommitted;
-    this.showUncommittedDot = showUncommittedDot;
     this.changes = new Map(changes.map((change) => [change.path, change]));
     this.root = buildTree(paths, this.changes, (change) => this.isShown(change));
     this.redraw();
@@ -130,7 +125,6 @@ export class ChangeTree {
       { class: "change-dir-row", style: `--depth: ${depth}`, title: node.path, "aria-expanded": String(open) },
       this.chevron(open),
       h("span", { class: "change-name" }, names.join("/")),
-      this.showUncommittedDot && node.uncommitted ? h("span", { class: "uncommitted-dot", title: t.containsUncommitted }) : null,
       isNew ? h("span", { class: "new-dir-tag", title: t.newDirTitle }, t.newDir) : null,
       h(
         "span",

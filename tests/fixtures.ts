@@ -88,6 +88,7 @@ export function contractChange(overrides: Partial<ContractChange> = {}): Contrac
     members: null,
     container: "Invoice",
     member: "method",
+    cause: "type",
     ...overrides,
   };
 }

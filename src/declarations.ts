@@ -67,7 +67,22 @@ export interface ContractChange {
   container: string | null;
   /** The declaration's kind, for group labels (méthodes, cas, propriétés…). */
   member: Declaration["kind"] | null;
+  /** The rule that decided a caller-facing verdict, for the beacon's culprits. */
+  cause: Cause | null;
 }
+
+/** Why a declaration is breaking or carries a changed default. */
+export type Cause =
+  | "removed"
+  | "type"
+  | "param-required"
+  | "param-removed"
+  | "visibility"
+  | "static"
+  | "modifiers"
+  | "definition"
+  | "default"
+  | "value";
 
 export interface ContractAnalysis {
   contracts: ContractChange[];
@@ -1107,55 +1122,68 @@ export function formatDeclaration(declaration: Declaration): string {
 
 type Verdict = "broken" | "default" | "widened" | null;
 
-const worst = (a: Verdict, b: Verdict): Verdict => {
-  const order: Verdict[] = ["broken", "default", "widened", null];
-  return order[Math.min(order.indexOf(a), order.indexOf(b))];
-};
+/** A verdict and the rule behind it: the first rule of the worst verdict wins. */
+interface Outcome {
+  verdict: Verdict;
+  cause: Cause | null;
+}
+
+const NONE: Outcome = { verdict: null, cause: null };
+const VERDICT_ORDER: Verdict[] = ["broken", "default", "widened", null];
+const broken = (cause: Cause): Outcome => ({ verdict: "broken", cause });
+
+const worst = (a: Outcome, b: Outcome): Outcome =>
+  VERDICT_ORDER.indexOf(b.verdict) < VERDICT_ORDER.indexOf(a.verdict) ? b : a;
 
 /** Positional comparison: names are ignored, a renamed parameter is not surface. */
-function compareParams(before: Param[], after: Param[]): Verdict {
-  let verdict: Verdict = null;
+function compareParams(before: Param[], after: Param[]): Outcome {
+  let outcome = NONE;
   const count = Math.max(before.length, after.length);
   for (let index = 0; index < count; index++) {
     const a = before[index];
     const b = after[index];
     if (a && b) {
-      if (a.variadic !== b.variadic || a.type !== b.type) return "broken";
-      if (!a.optional && b.optional) verdict = worst(verdict, "widened");
-      if (a.optional && !b.optional) return "broken";
-      if (a.default !== b.default) verdict = worst(verdict, "default");
+      if (a.variadic !== b.variadic || a.type !== b.type) return broken("type");
+      if (a.optional && !b.optional) return broken("param-required");
+      if (!a.optional && b.optional) outcome = worst(outcome, { verdict: "widened", cause: null });
+      if (a.default !== b.default) outcome = worst(outcome, { verdict: "default", cause: "default" });
     } else if (a) {
       // A parameter went away: whoever passed it breaks.
-      return "broken";
+      return broken("param-removed");
     } else if (b) {
-      if (!b.optional) return "broken";
-      verdict = worst(verdict, "widened");
+      if (!b.optional) return broken("param-required");
+      outcome = worst(outcome, { verdict: "widened", cause: null });
     }
   }
-  return verdict;
+  return outcome;
 }
 
-function compareDeclarations(before: Declaration, after: Declaration): Verdict {
-  let verdict: Verdict = null;
-  if (before.visibility === "public" && after.visibility === "protected") return "broken";
-  if (before.visibility === "protected" && after.visibility === "public") verdict = "widened";
-  if (before.static !== after.static) return "broken";
-  if ((before.flags ?? "") !== (after.flags ?? "")) return "broken";
+function compareDeclarations(before: Declaration, after: Declaration): Outcome {
+  let outcome = NONE;
+  if (before.visibility === "public" && after.visibility === "protected") return broken("visibility");
+  if (before.visibility === "protected" && after.visibility === "public") outcome = { verdict: "widened", cause: null };
+  if (before.static !== after.static) return broken("static");
+  if ((before.flags ?? "") !== (after.flags ?? "")) return broken("modifiers");
   if (before.params !== null || after.params !== null) {
-    if ((before.returns ?? "") !== (after.returns ?? "")) return "broken";
-    verdict = worst(verdict, compareParams(before.params ?? [], after.params ?? []));
-    return verdict;
+    if ((before.returns ?? "") !== (after.returns ?? "")) return broken("type");
+    return worst(outcome, compareParams(before.params ?? [], after.params ?? []));
   }
   if (before.kind === "property" || before.kind === "const") {
     // The text is their value: changing it changes every reader's behavior.
-    if ((before.returns ?? "") !== (after.returns ?? "")) return "broken";
-    if ((before.text ?? "") !== (after.text ?? "")) verdict = worst(verdict, "default");
-    return verdict;
+    if ((before.returns ?? "") !== (after.returns ?? "")) return broken("type");
+    if ((before.text ?? "") !== (after.text ?? "")) {
+      outcome = worst(outcome, { verdict: "default", cause: before.kind === "property" ? "default" : "value" });
+    }
+    return outcome;
   }
-  // Whole-text kinds (type, interface, enum, const): any change is a contract change.
-  if ((before.returns ?? "") !== (after.returns ?? "")) return "broken";
-  if ((before.text ?? "") !== (after.text ?? "")) return "broken";
-  return verdict;
+  // A case is its value: a backed value or a payload that moves breaks.
+  if (before.kind === "case") {
+    return (before.text ?? "") !== (after.text ?? "") ? broken("value") : outcome;
+  }
+  // Whole-text kinds (type, interface, enum…): any change is a contract change.
+  if ((before.returns ?? "") !== (after.returns ?? "")) return broken("type");
+  if ((before.text ?? "") !== (after.text ?? "")) return broken("definition");
+  return outcome;
 }
 
 const CLASS_LIKE = new Set<Declaration["kind"]>(["class", "interface", "trait", "enum"]);
@@ -1197,7 +1225,7 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       if (declaration.container === null || !bornClasses.has(declaration.container)) added.push(declaration);
       continue;
     }
-    const verdict = compareDeclarations(before, declaration);
+    const { verdict, cause } = compareDeclarations(before, declaration);
     if (!verdict) continue;
     const textual =
       declaration.params === null &&
@@ -1216,6 +1244,7 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       members: null,
       container: declaration.container,
       member: declaration.kind,
+      cause,
     });
   }
   for (const declaration of base) {
@@ -1249,6 +1278,7 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
         members: null,
         container: target.container,
         member: target.kind,
+        cause: null,
       });
       continue;
     }
@@ -1264,6 +1294,7 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       members: null,
       container: declaration.container,
       member: declaration.kind,
+      cause: "removed",
     });
   }
 
@@ -1286,23 +1317,11 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       members: CLASS_LIKE.has(declaration.kind) ? declaration.members : null,
       container: declaration.container,
       member: declaration.kind,
+      cause: null,
     });
   }
 
   return changes;
-}
-
-/**
- * The surface's only echo in the navigation: which files carry a broken
- * contract (red) or a changed default (amber). One dot per file, worst wins.
- */
-export function surfaceMarks(contracts: ContractChange[]): Map<string, "broken" | "default"> {
-  const marks = new Map<string, "broken" | "default">();
-  for (const contract of contracts) {
-    if (contract.kind !== "broken" && contract.kind !== "default") continue;
-    if (contract.kind === "broken" || !marks.has(contract.file)) marks.set(contract.file, contract.kind);
-  }
-  return marks;
 }
 
 // ---------------------------------------------------------------- driver

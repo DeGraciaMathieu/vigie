@@ -4,8 +4,6 @@
  */
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex, ChangesPanel, RiskIndex } from "../src/changes";
-import { surfaceMarks } from "../src/declarations";
-import { contractChange } from "./fixtures";
 import type { Review, RiskScore } from "../src/api";
 import { fileChange, gitChanges, maintainabilityDrop, riskScore } from "./fixtures";
 
@@ -98,7 +96,7 @@ it("the List view sorts by descending risk", () => {
   expect(order).toEqual(["src/b.ts", "src/c.ts", "src/a.ts"]);
 });
 
-it("a file whose contract the branch touches wears its dot, red over amber", () => {
+it("rows carry no dot: neither uncommitted work nor surface echoes", () => {
   const container = document.createElement("div");
   document.body.append(container);
   const panel = new ChangesPanel(container, {
@@ -108,17 +106,12 @@ it("a file whose contract the branch touches wears its dot, red over amber", () 
     getFiles: async () => [],
   });
   panel.render(
-    new ChangeIndex(gitChanges([fileChange("app/Invoice.php"), fileChange("app/Money.php"), fileChange("app/Calm.php")])),
+    new ChangeIndex(
+      gitChanges([fileChange("app/Invoice.php", { uncommitted: true }), fileChange("app/Money.php", { uncommitted: false })]),
+    ),
   );
   clickButton(container, "List");
-  panel.setSurface(
-    surfaceMarks([
-      contractChange({ file: "app/Invoice.php", kind: "default" }),
-      contractChange({ file: "app/Invoice.php", kind: "broken" }),
-      contractChange({ file: "app/Money.php", kind: "default" }),
-    ]),
-  );
-  expect(row(container, "app/Invoice.php").querySelector(".surface-dot-broken")).not.toBeNull();
-  expect(row(container, "app/Money.php").querySelector(".surface-dot-default")).not.toBeNull();
-  expect(row(container, "app/Calm.php").querySelector(".surface-dot")).toBeNull();
+  expect(container.querySelector(".has-uncommitted, .surface-dot, .uncommitted-dot")).toBeNull();
+  // The filter still counts and isolates the uncommitted work.
+  expect(container.textContent).toContain("Uncommitted1");
 });

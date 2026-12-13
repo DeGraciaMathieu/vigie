@@ -9,7 +9,6 @@ import {
   diffDeclarations,
   extractDeclarations,
   formatDeclaration,
-  surfaceMarks,
   type ContractIo,
   type Declaration,
 } from "../src/declarations";
@@ -442,20 +441,6 @@ it("a renamed file is compared through its old path", async () => {
   expect(analysis.contracts.map((change) => change.kind)).toEqual(["broken"]);
 });
 
-it("marks each file with its worst caller-facing verdict, and only those", () => {
-  const marks = surfaceMarks([
-    contractChange({ file: "a.php", kind: "default" }),
-    contractChange({ file: "a.php", kind: "broken" }),
-    contractChange({ file: "b.php", kind: "default" }),
-    contractChange({ file: "c.php", kind: "widened" }),
-    contractChange({ file: "d.php", kind: "new" }),
-  ]);
-  expect([...marks]).toEqual([
-    ["a.php", "broken"],
-    ["b.php", "default"],
-  ]);
-});
-
 it("prints declarations the way the view shows them", async () => {
   const declarations = await extract(
     "app/A.php",
@@ -463,4 +448,38 @@ it("prints declarations the way the view shows them", async () => {
   );
   const make = declarations.find((declaration) => declaration.name === "A::make")!;
   expect(formatDeclaration(make)).toBe("protected static make(int $id, Money ...$rest): static");
+});
+
+it("each caller-facing verdict carries the rule that decided it", async () => {
+  const changes = await diffPhp(
+    `class A {
+       public function total(): float { return 0.0; }
+       public function tax(int $year): int { return 0; }
+       public function lock(): void {}
+       public function format(string $locale = 'fr_FR'): string { return ''; }
+       public function gone(): void {}
+     }`,
+    `class A {
+       public function total(): Money { return new Money(); }
+       public function tax(int $year, Rate $rate): int { return 0; }
+       protected function lock(): void {}
+       public function format(string $locale = 'en_US'): string { return ''; }
+     }`,
+  );
+  const causes = Object.fromEntries(changes.map((change) => [change.name, [change.kind, change.cause]]));
+  expect(causes).toEqual({
+    "A::total": ["broken", "type"],
+    "A::tax": ["broken", "param-required"],
+    "A::lock": ["broken", "visibility"],
+    "A::format": ["default", "default"],
+    "A::gone": ["broken", "removed"],
+  });
+});
+
+it("a widening or a new declaration carries no cause", async () => {
+  const changes = await diffPhp(
+    `class Kept { public function a(): void {} }`,
+    `class Kept { public function a(): void {} public function b(): void {} } class Born {}`,
+  );
+  expect(changes.map((change) => change.cause)).toEqual([null, null]);
 });
