@@ -23,6 +23,7 @@ const markdown: Language = {
   load: async () => (await import("@codemirror/lang-markdown")).markdown(),
 };
 const rust: Language = { name: "Rust", load: async () => (await import("@codemirror/lang-rust")).rust() };
+const go: Language = { name: "Go", load: async () => (await import("@codemirror/lang-go")).go() };
 const yaml: Language = { name: "YAML", load: async () => (await import("@codemirror/lang-yaml")).yaml() };
 const xml: Language = { name: "XML", load: async () => (await import("@codemirror/lang-xml")).xml() };
 const sql: Language = { name: "SQL", load: async () => (await import("@codemirror/lang-sql")).sql() };
@@ -37,6 +38,7 @@ const byExtension: Record<string, Language> = {
   html, htm: html, vue: html, svelte: html,
   md: markdown, markdown,
   rs: rust,
+  go,
   yml: yaml, yaml, neon: yaml,
   xml, svg: xml, xlf: xml, xliff: xml,
   sql,

@@ -116,6 +116,169 @@ function internal(): void {}
   expect(declarations.find((declaration) => declaration.name === "Engine")!.members).toBe(4);
 });
 
+it("extracts Python: __all__ rules the module, the underscore rules the class", async () => {
+  const declarations = await extract(
+    "exporter/engine.py",
+    `__all__ = ["render", "Engine"]
+
+def render(view, pretty: bool = False, *parts) -> str:
+    return ""
+
+async def fetch(url: str) -> bytes:
+    return b""
+
+def hidden_from_all():
+    pass
+
+class Engine:
+    version: int = 2
+    _cache = None
+
+    def __init__(self, mode: str = "fast"):
+        self.mode = mode
+
+    def render(self, view, indent: int = 4) -> str:
+        return ""
+
+    def _warm(self):
+        pass
+
+    @staticmethod
+    def create(cls):
+        return Engine()
+
+DEFAULT_LOCALE: str = "fr_FR"
+`,
+  );
+  // fetch and DEFAULT_LOCALE are absent from __all__; _warm and _cache hide by convention.
+  expect(names(declarations)).toEqual([
+    "function:render",
+    "property:Engine.version",
+    "method:Engine.__init__",
+    "method:Engine.render",
+    "method:Engine.create",
+    "class:Engine",
+  ]);
+  const render = declarations.find((declaration) => declaration.name === "render")!;
+  expect(render.params).toEqual([
+    { text: "view", type: "", optional: false, variadic: false, default: "" },
+    { text: "pretty: bool = False", type: "bool", optional: true, variadic: false, default: "False" },
+    { text: "*parts", type: "", optional: true, variadic: true, default: "" },
+  ]);
+  expect(render.returns).toBe("str");
+  // self dropped on methods, kept logic: cls dropped too unless static.
+  const method = declarations.find((declaration) => declaration.name === "Engine.render")!;
+  expect(method.params!.map((parameter) => parameter.text)).toEqual(["view", "indent: int = 4"]);
+  const create = declarations.find((declaration) => declaration.name === "Engine.create")!;
+  expect(create.static).toBe(true);
+  expect(create.params!.map((parameter) => parameter.text)).toEqual(["cls"]);
+});
+
+it("Python: going async breaks the contract", async () => {
+  const changes = diffDeclarations(
+    "a.py",
+    await extract("a.py", `def fetch(url: str) -> bytes:\n    return b""\n`),
+    await extract("a.py", `async def fetch(url: str) -> bytes:\n    return b""\n`),
+  );
+  expect(changes.map((change) => change.kind)).toEqual(["broken"]);
+  expect(changes[0].after).toContain("async");
+});
+
+it("extracts Rust: plain pub only, inherent impls only", async () => {
+  const declarations = await extract(
+    "src/invoice.rs",
+    `pub struct Invoice { pub total: Money, internal: u32 }
+
+pub const LOCALE: &str = "fr_FR";
+
+pub fn format_money(money: &Money, html: bool) -> String { String::new() }
+
+fn internal_only() {}
+
+impl Invoice {
+    pub fn total(&self, currency: Option<&str>) -> Money { self.amount }
+    pub(crate) fn crate_only(&self) {}
+    fn private_helper(&self) {}
+}
+
+impl Renderer for Invoice {
+    fn render(&self, view: &View) -> String { String::new() }
+}
+`,
+  );
+  expect(names(declarations)).toEqual([
+    "class:Invoice",
+    "const:LOCALE",
+    "function:format_money",
+    "method:Invoice::total",
+  ]);
+  const total = declarations.find((declaration) => declaration.name === "Invoice::total")!;
+  expect(total.params!.map((parameter) => parameter.type)).toEqual(["&self", "Option<&str>"]);
+  expect(total.returns).toBe("Money");
+  const locale = declarations.find((declaration) => declaration.name === "LOCALE")!;
+  expect(locale.returns).toBe("&str");
+  expect(locale.text).toBe('"fr_FR"');
+  expect(declarations.find((declaration) => declaration.name === "Invoice")!.members).toBe(1);
+});
+
+it("Rust: &self becoming &mut self breaks the contract", async () => {
+  const changes = diffDeclarations(
+    "src/a.rs",
+    await extract("src/a.rs", `pub struct A {}\nimpl A { pub fn get(&self) -> u32 { 0 } }\n`),
+    await extract("src/a.rs", `pub struct A {}\nimpl A { pub fn get(&mut self) -> u32 { 0 } }\n`),
+  );
+  expect(changes.map((change) => change.kind)).toEqual(["broken"]);
+});
+
+it("extracts Go: the capital letter is the visibility, the receiver is the container", async () => {
+  const declarations = await extract(
+    "export/invoice.go",
+    `package export
+
+const Locale = "fr_FR"
+const internal = 1
+
+type Invoice struct {
+    Total Money
+    notes string
+}
+
+func FormatMoney(m Money, flags ...string) string { return "" }
+
+func helper() {}
+
+func (i *Invoice) Total(currency string) (Money, error) { return i.amount, nil }
+
+func (i *Invoice) reset() {}
+`,
+  );
+  expect(names(declarations)).toEqual([
+    "const:Locale",
+    "class:Invoice",
+    "function:FormatMoney",
+    "method:Invoice::Total",
+  ]);
+  const format = declarations.find((declaration) => declaration.name === "FormatMoney")!;
+  expect(format.params![1]).toMatchObject({ variadic: true, type: "string" });
+  const total = declarations.find((declaration) => declaration.name === "Invoice::Total")!;
+  expect(total.returns).toBe("(Money, error)");
+  expect(declarations.find((declaration) => declaration.name === "Invoice")!.members).toBe(1);
+});
+
+it("Go: grouped parameters count one by one, and a changed return tuple breaks", async () => {
+  const before = await extract("a.go", `package a\nfunc Sum(a, b int) int { return a + b }\n`);
+  expect(before.find((declaration) => declaration.name === "Sum")!.params!.map((parameter) => parameter.text)).toEqual([
+    "a int",
+    "b int",
+  ]);
+  const changes = diffDeclarations(
+    "a.go",
+    before,
+    await extract("a.go", `package a\nfunc Sum(a, b int) (int, error) { return a + b, nil }\n`),
+  );
+  expect(changes.map((change) => change.kind)).toEqual(["broken"]);
+});
+
 it("refuses a file the grammar cannot read cleanly", async () => {
   expect(await extractDeclarations("src/broken.php", php("class { function"))).toBeNull();
   expect(await extractDeclarations("notes.md", "# pas un langage couvert")).toBeNull();
