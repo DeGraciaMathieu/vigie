@@ -1,5 +1,6 @@
-import type { RiskScore } from "./api";
+import type { DependencyChange, Review, RiskScore } from "./api";
 import { basename } from "./dom";
+import type { ContractAnalysis } from "./declarations";
 import { t, type BulletinSpan } from "./i18n";
 
 /**
@@ -115,3 +116,47 @@ export function buildBulletin(branch: RiskScore[]): Phrase[] {
 
 /** The sentence as plain text, for titles and tests. */
 export const phraseText = (entry: Phrase): string => entry.spans.map((span) => span.text).join("");
+
+// ---------------------------------------------------------------- the beacon
+
+/**
+ * The quarter-second answer to "is the branch ok?". Never a composite score:
+ * the beacon is the worst of named signals, each one a rule the app already
+ * applies — and it says what the instruments see, never "the code is good".
+ */
+export interface Beacon {
+  state: "ok" | "watch" | "break";
+  reason: string;
+}
+
+export function branchBeacon(
+  scores: RiskScore[] | null,
+  contracts: ContractAnalysis | null,
+  dependencies: DependencyChange[] | null,
+  review: Review | null,
+  dependents?: (path: string) => number | null,
+): Beacon | null {
+  // Still reading: no verdict is invented while an instrument is silent.
+  if (scores === null || contracts === null || dependencies === null) return null;
+  const branch = scores.filter((score) => score.onBranch);
+
+  const broken = contracts.contracts.filter((contract) => contract.kind === "broken");
+  const critical = review?.regressions.filter((finding) => finding.severity === "high").length ?? 0;
+  if (broken.length + critical > 0) {
+    const files = [...new Set(broken.map((contract) => contract.file))];
+    const reach = dependents
+      ? files.reduce((sum, file) => sum + Math.max(0, dependents(file) ?? 0), 0)
+      : null;
+    return { state: "break", reason: t.beaconBreak(broken.length, critical, reach) };
+  }
+
+  const defaults = contracts.contracts.filter((contract) => contract.kind === "default").length;
+  const hotspots = branch.filter((score) => score.hotspot >= 0.66).length;
+  const medium = review?.regressions.filter((finding) => finding.severity === "medium").length ?? 0;
+  const moved = dependencies.filter((dependency) => !dependency.dev && dependency.kind !== "updated").length;
+  if (defaults + hotspots + medium + moved > 0) {
+    return { state: "watch", reason: t.beaconWatch(defaults, hotspots, medium, moved) };
+  }
+
+  return { state: "ok", reason: t.beaconOk(branch.length) };
+}

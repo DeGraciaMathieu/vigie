@@ -1,9 +1,10 @@
 import "./styles.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, type DependencyChange, type RiskScore, type WorkspaceInfo } from "./api";
+import { api, type DependencyChange, type Review, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
+import { branchBeacon, type Beacon } from "./bulletin";
 import { analyzeContracts, surfaceMarks, type ContractAnalysis } from "./declarations";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
@@ -35,7 +36,6 @@ const ICONS = {
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   diff: '<path d="M12 3v18"/><path d="M5 8h4M7 6v4"/><path d="M15 8h4"/><path d="M5 16h4"/><path d="M15 16h4M17 14v4"/>',
-  branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/>',
   chart: '<path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17v-9"/><path d="M18 17V5"/>',
 };
 
@@ -124,18 +124,14 @@ const sidebar = h(
 const resizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: t.resize });
 
 const tabBar = h("div", { class: "tabbar", role: "tablist" });
-// The branch chip in the top bar is the Surface trigger: click the branch,
-// see what the branch changes. The tab row stays purely open files.
-const branchChipLabel = h("span", { class: "workspace-branch-label" });
-const branchChipCount = h("span", { class: "tab-count", hidden: true });
-const branchChipButton = withIcon(
-  h(
-    "button",
-    { class: "workspace-branch", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
-    branchChipLabel,
-    branchChipCount,
-  ),
-  icon(ICONS.branch, 13),
+// The bulletin's named button carries the beacon's echo: the quarter-second
+// answer to "is the branch ok?", readable without opening the view.
+const beaconDot = h("span", { class: "beacon-dot", "aria-hidden": "true" });
+const bulletinButton = h(
+  "button",
+  { class: "button ghost", hidden: true, title: t.surfaceTabTitle, "aria-pressed": "false" },
+  beaconDot,
+  t.bulletinButton,
 );
 const breadcrumb = h("div", { class: "breadcrumb" });
 const reloadFileButton = withIcon(
@@ -175,7 +171,7 @@ const main = h("main", { class: "main" }, tabBar, pathBar, editorHost, statsHost
 const app = h(
   "div",
   { class: "app" },
-  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, statsButton, h("div", { class: "spacer" }), settings),
+  h("header", { class: "topbar" }, logo, workspaceLabel, openFolderButton, quickOpenButton, bulletinButton, statsButton, h("div", { class: "spacer" }), settings),
   h("div", { class: "body" }, sidebar, resizer, main),
 );
 document.querySelector("#app")!.append(app);
@@ -221,6 +217,8 @@ let surfaceContractsError: string | undefined;
 let surfaceDependents: Map<string, number> | null = null;
 /** The scores behind the surface's bulletin; null while they compute. */
 let surfaceScores: RiskScore[] | null = null;
+/** Quality regressions, for the beacon; null while unread or unavailable. */
+let surfaceReview: Review | null = null;
 /** The settings flag: contracts and dependencies under the bulletin (off by default). */
 let surfaceDetails = ((): boolean => {
   try {
@@ -288,7 +286,6 @@ async function openWorkspace(path: string): Promise<boolean> {
   workspaceLabel.replaceChildren(
     h("span", { class: "workspace-name" }, workspace.name),
     h("span", { class: "workspace-root" }, workspace.root),
-    branchChipButton,
   );
   document.title = `${workspace.name} — Vigie`;
   viewer.closeAll();
@@ -301,7 +298,9 @@ async function openWorkspace(path: string): Promise<boolean> {
   await loadChanges();
   // In a repository with changes, we start with them: that's what we came to watch.
   showPanel(changes.size > 0 ? "changes" : "files");
-  if (!currentTab) renderWelcome();
+  // The bulletin is the first page: the macro view before the detail.
+  if (changes.data?.isRepo && changes.data.branch && changes.size > 0) openSurface();
+  else if (!currentTab) renderWelcome();
   return true;
 }
 
@@ -323,7 +322,6 @@ async function loadChanges(base?: string): Promise<void> {
   tree.setChanges(changes);
   changesCount.hidden = changes.size === 0;
   changesCount.textContent = String(changes.size);
-  renderBranch();
   renderStatus(currentTab);
   void loadReview();
   void loadRisk();
@@ -337,14 +335,37 @@ let reviewToken = 0;
 async function loadReview(): Promise<void> {
   const token = ++reviewToken;
   changesPanel.setReview(null);
+  surfaceReview = null;
+  updateBeacon();
   const data = changes.data;
   if (!workspace || !data?.isRepo || !data.mergeBase || changes.size === 0) return;
   try {
     const review = await api.codeReview();
-    if (token === reviewToken) changesPanel.setReview(review);
+    if (token === reviewToken) {
+      changesPanel.setReview(review);
+      surfaceReview = review;
+      updateBeacon();
+    }
   } catch (error) {
     if (token === reviewToken) changesPanel.setReview(null, String(error));
   }
+}
+
+/** The beacon, recomputed whenever an instrument lands: dot, and open view. */
+function updateBeacon(): void {
+  const beacon = currentBeacon();
+  beaconDot.className = `beacon-dot${beacon ? ` beacon-dot-${beacon.state}` : ""}`;
+  if (surfaceOpen) renderSurface();
+}
+
+function currentBeacon(): Beacon | null {
+  return branchBeacon(
+    surfaceScores,
+    surfaceContracts,
+    surfaceDependencies,
+    surfaceReview,
+    surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
+  );
 }
 
 let surfaceToken = 0;
@@ -361,7 +382,7 @@ async function loadSurface(): Promise<void> {
   changesPanel.setSurface(new Map());
   const data = changes.data;
   const visible = Boolean(data?.isRepo && data.branch);
-  branchChipCount.hidden = true;
+  bulletinButton.hidden = !visible;
   if (!visible && surfaceOpen) closeSurface();
   if (surfaceOpen) renderSurface();
   if (!visible || !data?.mergeBase) {
@@ -370,13 +391,8 @@ async function loadSurface(): Promise<void> {
     if (surfaceOpen) renderSurface();
     return;
   }
-  // The two sides load on their own; the view and the badge follow each arrival.
-  const refresh = () => {
-    const count = (surfaceDependencies?.length ?? 0) + (surfaceContracts?.contracts.length ?? 0);
-    branchChipCount.hidden = count === 0;
-    branchChipCount.textContent = String(count);
-    if (surfaceOpen) renderSurface();
-  };
+  // The two sides load on their own; the beacon and the view follow each arrival.
+  const refresh = () => updateBeacon();
   void api.dependencySurface().then(
     (dependencies) => {
       if (token !== surfaceToken) return;
@@ -435,13 +451,13 @@ async function loadRisk(): Promise<void> {
       // The surface weighs its contracts by coupling, and its bulletin by everything.
       surfaceDependents = new Map(scores.map((score) => [score.file, score.afferent]));
       surfaceScores = scores;
-      if (surfaceOpen) renderSurface();
+      updateBeacon();
     }
   } catch {
     // Risk is a bonus: the lists stay in folder order, the bulletin says so.
     if (token === riskToken) {
       surfaceScores = [];
-      if (surfaceOpen) renderSurface();
+      updateBeacon();
     }
   }
 }
@@ -530,6 +546,7 @@ function renderSurface(): void {
     dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
     scores: surfaceScores,
     details: surfaceDetails,
+    beacon: currentBeacon(),
   });
 }
 
@@ -539,8 +556,8 @@ function openSurface(): void {
   statsButton.setAttribute("aria-pressed", "false");
   statsHost.hidden = true;
   surfaceOpen = true;
-  branchChipButton.classList.add("active");
-  branchChipButton.setAttribute("aria-pressed", "true");
+  bulletinButton.classList.add("active");
+  bulletinButton.setAttribute("aria-pressed", "true");
   renderSurface();
   surfaceHost.hidden = false;
   editorHost.hidden = true;
@@ -550,8 +567,8 @@ function openSurface(): void {
 
 function hideSurface(): void {
   surfaceOpen = false;
-  branchChipButton.classList.remove("active");
-  branchChipButton.setAttribute("aria-pressed", "false");
+  bulletinButton.classList.remove("active");
+  bulletinButton.setAttribute("aria-pressed", "false");
   surfaceHost.hidden = true;
 }
 
@@ -643,12 +660,6 @@ function renderChangeNav(): void {
   }
 }
 
-function renderBranch(): void {
-  const data = changes.data;
-  branchChipButton.hidden = !data?.isRepo || !data.branch;
-  branchChipLabel.textContent = data?.branch ?? "";
-}
-
 function renderStatus(tab: Tab | null): void {
   statusLeft.replaceChildren(
     ...(tab
@@ -714,12 +725,6 @@ function renderWelcome(): void {
     });
   }
   const data = changes.data;
-  // The surface is the branch's front page: the welcome offers it first-class.
-  let surfaceButton: HTMLButtonElement | null = null;
-  if (data?.isRepo && data.branch && changes.size > 0) {
-    surfaceButton = h("button", { class: "button" }, t.welcomeSurface);
-    surfaceButton.addEventListener("click", () => openSurface());
-  }
   welcome.replaceChildren(
     h(
       "div",
@@ -734,7 +739,7 @@ function renderWelcome(): void {
               : t.noChangeOnBranch(data.branch),
           )
         : null,
-      start || surfaceButton ? h("div", { class: "welcome-actions" }, start, surfaceButton) : null,
+      start,
       h("p", { class: "welcome-hint" }, t.welcomeHint),
       h(
         "div",
@@ -831,7 +836,7 @@ statsButton.addEventListener("click", () => {
   if (statsOpen) closeStats();
   else openStats();
 });
-branchChipButton.addEventListener("click", () => {
+bulletinButton.addEventListener("click", () => {
   if (surfaceOpen) closeSurface();
   else openSurface();
 });

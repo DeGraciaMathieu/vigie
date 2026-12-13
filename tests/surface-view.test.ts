@@ -17,6 +17,7 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   contracts: contractAnalysis([]),
   scores: [],
   details: true,
+  beacon: { state: "ok", reason: "nothing the instruments see." },
   ...surface,
 });
 
@@ -286,7 +287,7 @@ it("a dependency row opens its manifest, without a line", () => {
 // ---------------------------------------------------------------- states
 
 it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true }).container;
+  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, beacon: null }).container;
   const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
   expect(messages[0]).toContain("computing");
   expect(messages[1]).toContain("declarations");
@@ -296,7 +297,7 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, beacon: { state: "ok", reason: "." } }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });
@@ -314,4 +315,18 @@ it("without the details flag, the branch view is the bulletin alone", () => {
   expect(container.querySelectorAll(".surface-card").length).toBe(1);
   expect(container.textContent).not.toContain("Contracts");
   expect(container.querySelector(".surface-scope")).toBeNull();
+});
+
+it("the beacon opens the page: a color, a word, the reason — and an honest pending state", () => {
+  const broken = renderView(
+    loaded({ beacon: { state: "break", reason: "2 broken contracts — 9 dependent files affected." } }),
+  ).container;
+  const beacon = broken.querySelector<HTMLElement>(".surface-beacon")!;
+  expect(beacon.className).toContain("beacon-break");
+  expect(beacon.querySelector(".beacon-word")!.textContent).toBe("It breaks");
+  expect(beacon.querySelector(".beacon-why")!.textContent).toContain("9 dependent files");
+
+  const pending = renderView(loaded({ beacon: null })).container;
+  expect(pending.querySelector(".surface-beacon")!.className).toContain("beacon-pending");
+  expect(pending.querySelector(".beacon-word")!.textContent).toBe("Still reading");
 });
