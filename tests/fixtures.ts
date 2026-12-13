@@ -86,6 +86,8 @@ export function contractChange(overrides: Partial<ContractChange> = {}): Contrac
     line: 42,
     inherited: false,
     members: null,
+    container: "Invoice",
+    member: "method",
     ...overrides,
   };
 }

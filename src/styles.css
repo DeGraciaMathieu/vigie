@@ -2267,7 +2267,11 @@ th.stats-cell-num {
 
 .surface-versions {
   color: var(--text-soft);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .surface-before {
@@ -2366,4 +2370,68 @@ th.stats-cell-num {
 /* How many files a touched contract reaches, before its path. */
 .surface-deps {
   color: var(--deleted);
+}
+
+
+/* Verdict filters and the inheritance fold, above the contract rows. */
+.surface-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.surface-chip {
+  font-family: var(--sans);
+  font-size: 11px;
+  background: var(--bg-raised);
+  color: var(--text-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.surface-chip.active {
+  border-color: var(--accent);
+  color: var(--accent-soft);
+  background: var(--accent-bg);
+}
+
+.surface-chip.zero {
+  color: var(--text-faint);
+  border-color: var(--border);
+}
+
+.surface-chip.inherit {
+  margin-left: auto;
+}
+
+.surface-chevron {
+  flex: none;
+  width: 11px;
+  font-size: 9px;
+  color: var(--text-faint);
+  transition: transform 0.15s;
+}
+
+.surface-group.open .surface-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-chevron {
+    transition: none;
+  }
+}
+
+.surface-member {
+  padding-left: 40px;
+  background: var(--bg-deep);
+}
+
+.surface-member .surface-name {
+  font-weight: 400;
+  color: var(--text-soft);
 }

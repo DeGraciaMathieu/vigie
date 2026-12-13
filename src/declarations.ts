@@ -28,7 +28,7 @@ export interface Param {
 }
 
 export interface Declaration {
-  kind: "function" | "method" | "class" | "interface" | "trait" | "enum" | "type" | "const" | "property";
+  kind: "function" | "method" | "class" | "interface" | "trait" | "enum" | "type" | "const" | "property" | "case";
   /** Qualified name: "Invoice::total", "render". The pairing key, with kind. */
   name: string;
   /** Enclosing class-like name, for members. */
@@ -56,13 +56,17 @@ export interface ContractChange {
   before: string | null;
   after: string | null;
   /** What happened, when the signatures alone don't say it. */
-  note: "removed" | "definition" | null;
+  note: "removed" | "definition" | "exhaustive" | null;
   /** Line in the current file (or the base one, for a removed declaration). */
   line: number | null;
   /** protected: the surface of subclasses, not of callers. */
   inherited: boolean;
   /** For a new class-like: its visible member count. */
   members: number | null;
+  /** Enclosing class-like, for grouping in the view. */
+  container: string | null;
+  /** The declaration's kind, for group labels (méthodes, cas, propriétés…). */
+  member: Declaration["kind"] | null;
 }
 
 export interface ContractAnalysis {
@@ -282,6 +286,23 @@ function phpExtract(tree: Tree, code: string): Declaration[] {
             members: 0,
           });
         }
+      } else if (member.name === "EnumCase") {
+        const name = child(member, "Name");
+        if (!name) continue;
+        visible++;
+        declarations.push({
+          kind: "case",
+          name: `${container}::${code.slice(name.from, name.to)}`,
+          container,
+          params: null,
+          returns: null,
+          visibility: "public",
+          static: false,
+          // The whole case, value included: a backed value that moves breaks.
+          text: normalize(code.slice(member.from, member.to)),
+          line: line(name.from),
+          members: 0,
+        });
       }
     }
     return visible;
@@ -311,17 +332,21 @@ function phpExtract(tree: Tree, code: string): Declaration[] {
       } else if (current.name === "EnumDeclaration") {
         const name = child(current, "Name");
         if (!name) continue;
+        const enumName = code.slice(name.from, name.to);
+        // Cases and methods are members; the enum itself only owns its backing type.
+        const body = child(current, "EnumBody");
+        const visible = body ? members(body, enumName) : 0;
         declarations.push({
           kind: "enum",
-          name: code.slice(name.from, name.to),
+          name: enumName,
           container: null,
           params: null,
-          returns: null,
+          returns: phpReturns(current, code),
           visibility: "public",
           static: false,
-          text: normalize(code.slice(current.from, current.to)),
+          text: null,
           line: line(name.from),
-          members: 0,
+          members: visible,
         });
       } else if (current.name === "FunctionDefinition") {
         const name = child(current, "Name");
@@ -494,11 +519,51 @@ function tsExtract(tree: Tree, code: string): Declaration[] {
           members: 0,
         });
       }
-    } else if (node.name === "TypeAliasDeclaration" || node.name === "InterfaceDeclaration" || node.name === "EnumDeclaration") {
+    } else if (node.name === "EnumDeclaration") {
+      const name = child(node, "TypeDefinition");
+      if (!name) return;
+      const enumName = code.slice(name.from, name.to);
+      const body = child(node, "EnumBody");
+      const cases = body ? children(body, (type) => type === "PropertyName") : [];
+      for (const propertyName of cases) {
+        // The case runs to the next one: its initializer travels with it.
+        let end = body!.to - 1;
+        for (let after = propertyName.nextSibling; after; after = after.nextSibling) {
+          if (after.name === "PropertyName") {
+            end = after.from;
+            break;
+          }
+        }
+        sink.push({
+          kind: "case",
+          name: `${enumName}.${code.slice(propertyName.from, propertyName.to)}`,
+          container: enumName,
+          params: null,
+          returns: null,
+          visibility: "public",
+          static: false,
+          text: normalize(code.slice(propertyName.from, end).replace(/,\s*$/, "")),
+          line: line(propertyName.from),
+          members: 0,
+        });
+      }
+      sink.push({
+        kind: "enum",
+        name: enumName,
+        container: null,
+        params: null,
+        returns: null,
+        visibility: "public",
+        static: false,
+        text: null,
+        line: line(name.from),
+        members: cases.length,
+      });
+    } else if (node.name === "TypeAliasDeclaration" || node.name === "InterfaceDeclaration") {
       const name = child(node, "TypeDefinition");
       if (!name) return;
       sink.push({
-        kind: node.name === "TypeAliasDeclaration" ? "type" : node.name === "InterfaceDeclaration" ? "interface" : "enum",
+        kind: node.name === "TypeAliasDeclaration" ? "type" : "interface",
         name: code.slice(name.from, name.to),
         container: null,
         params: null,
@@ -751,7 +816,6 @@ function rustFlags(item: SyntaxNode, code: string): string {
 
 const RUST_TEXT_ITEMS: Record<string, Declaration["kind"]> = {
   StructItem: "class",
-  EnumItem: "enum",
   TraitItem: "trait",
   TypeItem: "type",
 };
@@ -802,6 +866,42 @@ function rustExtract(tree: Tree, code: string): Declaration[] {
         text: normalize(code.slice(item.from, item.to)),
         line: line(name.from),
         members: visible,
+      });
+    } else if (item.name === "EnumItem" && rustIsPub(item, code)) {
+      const name = child(item, "TypeIdentifier");
+      if (!name) continue;
+      const enumName = code.slice(name.from, name.to);
+      const list = child(item, "EnumVariantList");
+      const variants = list ? children(list, (type) => type === "EnumVariant") : [];
+      for (const variant of variants) {
+        const identifier = child(variant, "Identifier");
+        if (!identifier) continue;
+        declarations.push({
+          kind: "case",
+          name: `${enumName}::${code.slice(identifier.from, identifier.to)}`,
+          container: enumName,
+          params: null,
+          returns: null,
+          visibility: "public",
+          static: false,
+          // The whole variant, payload included: a payload that moves breaks.
+          text: normalize(code.slice(variant.from, variant.to)),
+          line: line(identifier.from),
+          members: 0,
+        });
+      }
+      declarations.push({
+        kind: "enum",
+        name: enumName,
+        container: null,
+        params: null,
+        returns: null,
+        visibility: "public",
+        static: false,
+        flags: rustFlags(item, code),
+        text: null,
+        line: line(name.from),
+        members: variants.length,
       });
     } else if ((item.name === "ConstItem" || item.name === "StaticItem") && rustIsPub(item, code)) {
       const name = child(item, "BoundIdentifier");
@@ -998,6 +1098,8 @@ export function formatDeclaration(declaration: Declaration): string {
     const value = declaration.text ? ` = ${declaration.text}` : "";
     return `${prefix}${declaration.returns ? `${declaration.returns} ` : ""}${short}${value}`.trim();
   }
+  // A case displays whole, value or payload included.
+  if (declaration.kind === "case") return `${prefix}${declaration.text ?? short}`.trim();
   return `${prefix}${short}`.trim();
 }
 
@@ -1098,7 +1200,10 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
     const verdict = compareDeclarations(before, declaration);
     if (!verdict) continue;
     const textual =
-      declaration.params === null && declaration.kind !== "property" && declaration.kind !== "const";
+      declaration.params === null &&
+      declaration.kind !== "property" &&
+      declaration.kind !== "const" &&
+      declaration.kind !== "case";
     changes.push({
       file,
       kind: verdict,
@@ -1109,6 +1214,8 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       line: declaration.line,
       inherited: declaration.visibility === "protected",
       members: null,
+      container: declaration.container,
+      member: declaration.kind,
     });
   }
   for (const declaration of base) {
@@ -1140,6 +1247,8 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
         line: target.line,
         inherited: target.visibility === "protected",
         members: null,
+        container: target.container,
+        member: target.kind,
       });
       continue;
     }
@@ -1153,6 +1262,8 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       line: null,
       inherited: declaration.visibility === "protected",
       members: null,
+      container: declaration.container,
+      member: declaration.kind,
     });
   }
 
@@ -1168,10 +1279,13 @@ export function diffDeclarations(file: string, base: Declaration[], current: Dec
       name: declaration.name,
       before: null,
       after: nameOnly ? null : formatDeclaration(declaration),
-      note: null,
+      // A new case breaks Rust's exhaustive matches: the row will say so.
+      note: declaration.kind === "case" && grammarFor(file) === "rs" ? "exhaustive" : null,
       line: declaration.line,
       inherited: declaration.visibility === "protected",
       members: CLASS_LIKE.has(declaration.kind) ? declaration.members : null,
+      container: declaration.container,
+      member: declaration.kind,
     });
   }
 
