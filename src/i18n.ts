@@ -87,7 +87,6 @@ const fr = {
   tagline: "Ne lisez plus le code, observez-le.",
   recent: "Récents",
   startWithFirstChange: "Commencer par le premier changement",
-  welcomeSurface: "Voir la surface de la branche",
   changedOnBranch: (count: number, branch: string, base: string | null) =>
     `${s(count, "fichier")} ${count > 1 ? "modifiés" : "modifié"} sur ${branch} depuis ${base ?? "la base"}.`,
   noChangeOnBranch: (branch: string) => `Aucun changement sur ${branch}.`,
@@ -302,6 +301,31 @@ const fr = {
     { text: `${dependents} fichiers en dépendent`, tone: "dep" },
     { text: "." },
   ],
+  // the branch beacon
+  bulletinButton: "Bulletin",
+  beaconOkWord: "Rien à signaler",
+  beaconWatchWord: "À relire",
+  beaconBreakWord: "Ça casse",
+  beaconPendingWord: "Lecture en cours",
+  beaconPending: "Les instruments lisent encore…",
+  beaconOk: (count: number) => `${s(count, "fichier analysé", "fichiers analysés")} — rien que les instruments voient.`,
+  beaconBreak: (broken: number, critical: number, reach: number | null) => {
+    const parts = [
+      ...(broken > 0 ? [s(broken, "contrat cassé", "contrats cassés")] : []),
+      ...(critical > 0 ? [s(critical, "régression qualité critique", "régressions qualité critiques")] : []),
+    ];
+    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "fichier dépendant concerné", "fichiers dépendants concernés")}` : "";
+    return `${enumerate(parts, "et")}${spread}.`;
+  },
+  beaconWatch: (defaults: number, hotspots: number, medium: number, moved: number) => {
+    const parts = [
+      ...(defaults > 0 ? [s(defaults, "défaut changé", "défauts changés")] : []),
+      ...(hotspots > 0 ? [s(hotspots, "foyer")] : []),
+      ...(medium > 0 ? [s(medium, "régression qualité", "régressions qualité")] : []),
+      ...(moved > 0 ? [s(moved, "mouvement de dépendance", "mouvements de dépendance")] : []),
+    ];
+    return `${enumerate(parts, "et")} — rien ne casse.`;
+  },
   // statistics view
   statsTab: "Statistiques",
   statsTitle: "Statistiques de la branche",
@@ -405,7 +429,6 @@ const en: typeof fr = {
   tagline: "Stop reading code. Watch it.",
   recent: "Recent",
   startWithFirstChange: "Start with the first change",
-  welcomeSurface: "See the branch surface",
   changedOnBranch: (count, branch, base) => `${s(count, "file")} changed on ${branch} since ${base ?? "the base"}.`,
   noChangeOnBranch: (branch) => `No changes on ${branch}.`,
   welcomeHint: "Or pick a file on the left, or:",
@@ -612,6 +635,30 @@ const en: typeof fr = {
     { text: `${dependents} files depend on it`, tone: "dep" },
     { text: "." },
   ],
+  bulletinButton: "Bulletin",
+  beaconOkWord: "Nothing to report",
+  beaconWatchWord: "Worth a read",
+  beaconBreakWord: "It breaks",
+  beaconPendingWord: "Still reading",
+  beaconPending: "The instruments are still reading…",
+  beaconOk: (count) => `${s(count, "file analyzed", "files analyzed")} — nothing the instruments see.`,
+  beaconBreak: (broken, critical, reach) => {
+    const parts = [
+      ...(broken > 0 ? [s(broken, "broken contract")] : []),
+      ...(critical > 0 ? [s(critical, "critical quality regression")] : []),
+    ];
+    const spread = reach !== null && reach > 0 ? ` — ${s(reach, "dependent file")} affected` : "";
+    return `${enumerate(parts, "and")}${spread}.`;
+  },
+  beaconWatch: (defaults, hotspots, medium, moved) => {
+    const parts = [
+      ...(defaults > 0 ? [s(defaults, "changed default")] : []),
+      ...(hotspots > 0 ? [s(hotspots, "hotspot")] : []),
+      ...(medium > 0 ? [s(medium, "quality regression")] : []),
+      ...(moved > 0 ? [s(moved, "dependency move")] : []),
+    ];
+    return `${enumerate(parts, "and")} — nothing breaks.`;
+  },
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
   statsClose: "Close the statistics",

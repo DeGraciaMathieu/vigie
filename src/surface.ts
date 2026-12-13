@@ -1,5 +1,5 @@
 import type { DependencyChange, RiskScore } from "./api";
-import { buildBulletin, phraseText } from "./bulletin";
+import { buildBulletin, phraseText, type Beacon } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
@@ -35,6 +35,8 @@ export interface SurfaceData {
   scores: RiskScore[] | null;
   /** The settings flag: contracts and dependencies shown under the bulletin. */
   details: boolean;
+  /** The quarter-second verdict; null while the instruments still read. */
+  beacon: Beacon | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -125,6 +127,7 @@ export class SurfaceView {
         { class: "surface-inner" },
         h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
+        this.beaconCard(surface.beacon),
         this.bulletinCard(surface.scores),
         // The analysis always runs (the sidebar dots and the tab count live on
         // it); the settings flag only decides whether the cards are displayed.
@@ -150,6 +153,28 @@ export class SurfaceView {
   }
 
   private renderWith: () => void = () => {};
+
+  // ---------------------------------------------------------------- beacon
+
+  /** The quarter-second read: a color, a word, the reason. */
+  private beaconCard(beacon: Beacon | null): HTMLElement {
+    const WORDS = {
+      ok: () => t.beaconOkWord,
+      watch: () => t.beaconWatchWord,
+      break: () => t.beaconBreakWord,
+    };
+    return h(
+      "div",
+      { class: `surface-beacon beacon-${beacon?.state ?? "pending"}`, role: "status" },
+      h("span", { class: "beacon-lamp", "aria-hidden": "true" }),
+      h(
+        "div",
+        {},
+        h("div", { class: "beacon-word" }, beacon ? WORDS[beacon.state]() : t.beaconPendingWord),
+        h("div", { class: "beacon-why" }, beacon?.reason ?? t.beaconPending),
+      ),
+    );
+  }
 
   // ---------------------------------------------------------------- bulletin
 

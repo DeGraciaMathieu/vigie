@@ -4,7 +4,8 @@
  * reading the rest. Templates run in English here (the test locale).
  */
 import { expect, it } from "vitest";
-import { buildBulletin, commonPlace, phraseText } from "../src/bulletin";
+import { branchBeacon, buildBulletin, commonPlace, phraseText } from "../src/bulletin";
+import { contractAnalysis, contractChange, dependencyChange } from "./fixtures";
 import { riskScore } from "./fixtures";
 
 const branch = [
@@ -76,4 +77,49 @@ it("names a group by the deepest folder its files share", () => {
   expect(commonPlace(["app/Http/Controllers/Blog/A.php", "app/Http/Controllers/Forum/B.php"])).toBe("Controllers");
   expect(commonPlace(["app/A.php", "app/B.php"])).toBe("app");
   expect(commonPlace(["A.php", "B.php"])).toBe(null);
+});
+
+// ---------------------------------------------------------------- the beacon
+
+it("stays silent while an instrument still reads, then answers in a quarter second", () => {
+  expect(branchBeacon(null, contractAnalysis([]), [], null)).toBeNull();
+  expect(branchBeacon([], null, [], null)).toBeNull();
+  const ok = branchBeacon(branch.slice(-2), contractAnalysis([]), [], null)!;
+  expect(ok.state).toBe("ok");
+  expect(ok.reason).toBe("2 files analyzed — nothing the instruments see.");
+});
+
+it("breaks on a broken contract, and says its reach through the coupling", () => {
+  const beacon = branchBeacon(
+    branch,
+    contractAnalysis([contractChange(), contractChange({ name: "Invoice::tax" })]),
+    [],
+    null,
+    (path) => (path === "app/Models/Invoice.php" ? 9 : 0),
+  )!;
+  expect(beacon.state).toBe("break");
+  expect(beacon.reason).toBe("2 broken contracts — 9 dependent files affected.");
+});
+
+it("watches when nothing breaks but the instruments saw something", () => {
+  const beacon = branchBeacon(
+    branch,
+    contractAnalysis([contractChange({ kind: "default" })]),
+    [dependencyChange()],
+    null,
+  )!;
+  expect(beacon.state).toBe("watch");
+  // One changed default, one hotspot (DiscordWebhookChannel), one dependency move.
+  expect(beacon.reason).toBe("1 changed default, 1 hotspot and 1 dependency move — nothing breaks.");
+});
+
+it("a dev or version-only dependency move does not light the beacon", () => {
+  const calm = branch.slice(-1);
+  const beacon = branchBeacon(
+    calm,
+    contractAnalysis([]),
+    [dependencyChange({ dev: true }), dependencyChange({ kind: "updated", before: "^1", after: "^1.2" })],
+    null,
+  )!;
+  expect(beacon.state).toBe("ok");
 });
