@@ -27,7 +27,7 @@ const s = (count: number, word: string, plural = `${word}s`) => `${count} ${coun
 export interface BulletinSpan {
   text: string;
   /** file names, numbers, and one tone per salient fact — the app's own hues. */
-  tone?: "file" | "num" | "hot" | "dep" | "mi" | "pact" | "calm" | "soft";
+  tone?: "file" | "num" | "hot" | "dep" | "mi" | "pact" | "calm" | "soft" | "correct" | "fragile";
 }
 
 /** "50 et 32" / "50, 32 et 11" — the last separator differs. */
@@ -301,9 +301,9 @@ const fr = {
   ],
   // the branch beacon
   bulletinButton: "Bulletin",
-  beaconOkWord: "Rien à signaler",
-  beaconWatchWord: "À relire",
-  beaconBreakWord: "Cassant",
+  beaconOkWord: "Aucun signal",
+  beaconWatchWord: "Signaux faibles",
+  beaconBreakWord: "Signaux forts",
   beaconPendingWord: "Lecture en cours",
   beaconPending: "Les instruments lisent encore…",
   beaconMore: (count: number) => `et ${count} ${count > 1 ? "autres" : "autre"}`,
@@ -339,6 +339,62 @@ const fr = {
     ];
     return `${enumerate(parts, "et")} — rien de cassant.`;
   },
+  // maintainability card
+  miTitle: "Maintenabilité",
+  miGrain: (file: string, mi: number, before: number | null) =>
+    `${file} — MI ${Math.round(mi)}${before !== null ? ` (${Math.round(before)} avant la branche)` : ""}`,
+  miState: (sain: number, correct: number, fragile: number, critical: string[], place: string | null): BulletinSpan[] => {
+    const parts: BulletinSpan[][] = [
+      ...(sain > 0 ? [[{ text: String(sain), tone: "num" as const }, { text: ` fichier${sain > 1 ? "s" : ""} ` }, { text: sain > 1 ? "sains" : "sain", tone: "calm" as const }]] : []),
+      ...(correct > 0 ? [[{ text: String(correct), tone: "num" as const }, { text: " " }, { text: correct > 1 ? "corrects" : "correct", tone: "correct" as const }]] : []),
+      ...(fragile > 0 ? [[{ text: String(fragile), tone: "num" as const }, { text: " " }, { text: fragile > 1 ? "fragiles" : "fragile", tone: "fragile" as const }]] : []),
+    ];
+    const listed: BulletinSpan[] = parts.flatMap((part, index) => [
+      ...(index > 0 ? [{ text: index === parts.length - 1 ? " et " : ", " }] : []),
+      ...part,
+    ]);
+    const criticalSpans: BulletinSpan[] =
+      critical.length === 0
+        ? [{ text: " — aucun critique" }]
+        : [
+            { text: " — dont " },
+            { text: `${critical.length} ${critical.length > 1 ? "critiques" : "critique"}`, tone: "hot" },
+            { text: " : " },
+            ...critical.slice(0, 3).flatMap((file, index): BulletinSpan[] => [
+              ...(index > 0 ? [{ text: index === Math.min(critical.length, 3) - 1 ? " et " : ", " }] : []),
+              { text: file, tone: "file" },
+            ]),
+            ...(critical.length > 3 ? [{ text: ` et ${critical.length - 3} autres` }] : []),
+          ];
+    return [
+      ...listed,
+      ...criticalSpans,
+      { text: "." },
+      ...(place ? [{ text: " Les fragiles se concentrent dans " }, { text: place, tone: "file" as const }, { text: "." }] : []),
+    ];
+  },
+  miCalm: (count: number): BulletinSpan[] => [
+    { text: count > 1 ? `Les ${count} fichiers sont ` : "Le fichier est " },
+    { text: "sain", tone: "calm" },
+    { text: " ou " },
+    { text: "correct", tone: "correct" },
+    { text: " — " },
+    { text: "rien à surveiller", tone: "soft" },
+    { text: "." },
+  ],
+  miDrops: (count: number, named: { file: string; before: number; after: number }[]): BulletinSpan[] => [
+    { text: "La branche en fait reculer " },
+    { text: String(count), tone: "num" },
+    { text: " : " },
+    ...named.flatMap((entry, index): BulletinSpan[] => [
+      ...(index > 0 ? [{ text: index === named.length - 1 && count === named.length ? " et " : ", " }] : []),
+      { text: entry.file, tone: "file" },
+      { text: " " },
+      { text: `(${entry.before} → ${entry.after})`, tone: "dep" },
+    ]),
+    ...(count > named.length ? [{ text: ` et ${count - named.length} ${count - named.length > 1 ? "autres" : "autre"}` }] : []),
+    { text: "." },
+  ],
   // statistics view
   statsTab: "Statistiques",
   statsTitle: "Statistiques de la branche",
@@ -352,9 +408,6 @@ const fr = {
   statsScatterLabel: "Nuage de points : activité en abscisse, complexité en ordonnée, un point par fichier ; les fichiers de la branche sont colorés, le coin haut droit porte le risque 100.",
   statsScatterHint: "⌀ du point : fichiers dépendants · gris : le reste du projet · clic : ouvre le fichier",
   statsDotTitle: (path: string, score: number) => `${path} — risque ${score}`,
-  statsMiTitle: (count: number) => `Maintenabilité — ${s(count, "fichier")} de la branche ${count > 1 ? "notés" : "noté"}`,
-  statsMiBands: ["critique, sous 40", "40 à 65", "65 à 85", "85 et plus"],
-  statsMiCriticalLine: "Sous 40 : ",
   statsFile: "Fichier",
   statsScore: "Risque",
   statsMaintainability: "MI",
@@ -646,9 +699,9 @@ const en: typeof fr = {
     { text: "." },
   ],
   bulletinButton: "Bulletin",
-  beaconOkWord: "Nothing to report",
-  beaconWatchWord: "Worth a read",
-  beaconBreakWord: "Breaking",
+  beaconOkWord: "No signal",
+  beaconWatchWord: "Weak signals",
+  beaconBreakWord: "Strong signals",
   beaconPendingWord: "Still reading",
   beaconPending: "The instruments are still reading…",
   beaconMore: (count) => `and ${count} more`,
@@ -684,6 +737,60 @@ const en: typeof fr = {
     ];
     return `${enumerate(parts, "and")} — nothing breaking.`;
   },
+  miTitle: "Maintainability",
+  miGrain: (file, mi, before) => `${file} — MI ${Math.round(mi)}${before !== null ? ` (${Math.round(before)} before the branch)` : ""}`,
+  miState: (sain, correct, fragile, critical, place) => {
+    const parts: BulletinSpan[][] = [
+      ...(sain > 0 ? [[{ text: String(sain), tone: "num" as const }, { text: " " }, { text: "healthy", tone: "calm" as const }, { text: sain > 1 ? " files" : " file" }]] : []),
+      ...(correct > 0 ? [[{ text: String(correct), tone: "num" as const }, { text: " " }, { text: "fair", tone: "correct" as const }]] : []),
+      ...(fragile > 0 ? [[{ text: String(fragile), tone: "num" as const }, { text: " " }, { text: "fragile", tone: "fragile" as const }]] : []),
+    ];
+    const listed: BulletinSpan[] = parts.flatMap((part, index) => [
+      ...(index > 0 ? [{ text: index === parts.length - 1 ? " and " : ", " }] : []),
+      ...part,
+    ]);
+    const criticalSpans: BulletinSpan[] =
+      critical.length === 0
+        ? [{ text: " — none critical" }]
+        : [
+            { text: " — including " },
+            { text: `${critical.length} critical`, tone: "hot" },
+            { text: ": " },
+            ...critical.slice(0, 3).flatMap((file, index): BulletinSpan[] => [
+              ...(index > 0 ? [{ text: index === Math.min(critical.length, 3) - 1 ? " and " : ", " }] : []),
+              { text: file, tone: "file" },
+            ]),
+            ...(critical.length > 3 ? [{ text: ` and ${critical.length - 3} more` }] : []),
+          ];
+    return [
+      ...listed,
+      ...criticalSpans,
+      { text: "." },
+      ...(place ? [{ text: " The fragile ones gather in " }, { text: place, tone: "file" as const }, { text: "." }] : []),
+    ];
+  },
+  miCalm: (count) => [
+    { text: count > 1 ? `The ${count} files are ` : "The file is " },
+    { text: "healthy", tone: "calm" },
+    { text: " or " },
+    { text: "fair", tone: "correct" },
+    { text: " — " },
+    { text: "nothing to watch", tone: "soft" },
+    { text: "." },
+  ],
+  miDrops: (count, named) => [
+    { text: "The branch makes " },
+    { text: String(count), tone: "num" },
+    { text: " of them harder to maintain: " },
+    ...named.flatMap((entry, index): BulletinSpan[] => [
+      ...(index > 0 ? [{ text: index === named.length - 1 && count === named.length ? " and " : ", " }] : []),
+      { text: entry.file, tone: "file" },
+      { text: " " },
+      { text: `(${entry.before} → ${entry.after})`, tone: "dep" },
+    ]),
+    ...(count > named.length ? [{ text: ` and ${count - named.length} more` }] : []),
+    { text: "." },
+  ],
   statsTab: "Statistics",
   statsTitle: "Branch statistics",
   statsClose: "Close the statistics",
@@ -696,9 +803,6 @@ const en: typeof fr = {
   statsScatterLabel: "Scatter plot: activity on the x axis, complexity on the y axis, one dot per file; the branch's files are colored, the top-right corner carries risk 100.",
   statsScatterHint: "dot size: dependent files · gray: the rest of the project · click: opens the file",
   statsDotTitle: (path, score) => `${path} — risk ${score}`,
-  statsMiTitle: (count) => `Maintainability — ${s(count, "branch file")} scored`,
-  statsMiBands: ["critical, below 40", "40 to 65", "65 to 85", "85 and up"],
-  statsMiCriticalLine: "Below 40: ",
   statsFile: "File",
   statsScore: "Risk",
   statsMaintainability: "MI",

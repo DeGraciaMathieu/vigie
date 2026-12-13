@@ -6,7 +6,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex } from "../src/changes";
 import { SurfaceView, type SurfaceData } from "../src/surface";
-import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, riskScore } from "./fixtures";
+import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, maintainabilityDrop, review, riskScore } from "./fixtures";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -18,6 +18,7 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   scores: [],
   details: true,
   beacon: { state: "ok", reason: "nothing the instruments see.", culprits: [] },
+  review: null,
   ...surface,
 });
 
@@ -51,7 +52,8 @@ it("opens with the bulletin, before the contracts; its button leads to the numbe
       contracts: contractAnalysis([contractChange()]),
     }),
   );
-  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
+  // The maintainability card sits between the beacon and the bulletin.
+  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card:not(.mi-card)")];
   expect(cards[0].querySelector(".bulletin-phrase")).not.toBeNull();
   expect(cards[1].textContent).toContain("Contracts");
   const phrase = cards[0].querySelector<HTMLElement>(".bulletin-phrase")!;
@@ -287,7 +289,7 @@ it("a dependency row opens its manifest, without a line", () => {
 // ---------------------------------------------------------------- states
 
 it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, beacon: null }).container;
+  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, beacon: null, review: null }).container;
   const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
   expect(messages[0]).toContain("computing");
   expect(messages[1]).toContain("declarations");
@@ -297,7 +299,7 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, beacon: { state: "ok", reason: ".", culprits: [] } }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, beacon: { state: "ok", reason: ".", culprits: [] }, review: null }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });
@@ -312,7 +314,7 @@ it("without the details flag, the branch view is the bulletin alone", () => {
     }),
   );
   expect(container.querySelector(".bulletin-phrase")).not.toBeNull();
-  expect(container.querySelectorAll(".surface-card").length).toBe(1);
+  expect(container.querySelectorAll(".surface-card:not(.mi-card)").length).toBe(1);
   expect(container.textContent).not.toContain("Contracts");
   expect(container.querySelector(".surface-scope")).toBeNull();
 });
@@ -323,7 +325,7 @@ it("the beacon opens the page: a color, a word, the reason — and an honest pen
   ).container;
   const beacon = broken.querySelector<HTMLElement>(".surface-beacon")!;
   expect(beacon.className).toContain("beacon-break");
-  expect(beacon.querySelector(".beacon-word")!.textContent).toBe("Breaking");
+  expect(beacon.querySelector(".beacon-word")!.textContent).toBe("Strong signals");
   expect(beacon.querySelector(".beacon-why")!.textContent).toContain("9 dependent files");
 
   const pending = renderView(loaded({ beacon: null })).container;
@@ -363,4 +365,39 @@ it("the beacon names its culprits, three at most before unfolding, each one open
   // A removed declaration opens its file without a line.
   container.querySelectorAll<HTMLElement>(".beacon-culprit")[2].click();
   expect(opened[1]).toEqual(["app/Pdf.php", undefined]);
+});
+
+it("the maintainability card sits under the beacon: one grain per file, worst first, the dropped ones circled", () => {
+  const { container, opened } = renderView(
+    loaded({
+      scores: [
+        riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, maintainability: 53 }),
+        riskScore({ file: "app/Models/User.php", onBranch: true, maintainability: 81 }),
+        riskScore({ file: "app/Console/Kernel.php", onBranch: true, maintainability: 105 }),
+        riskScore({ file: "app/Context.php", onBranch: false, maintainability: 20 }),
+      ],
+      review: review([maintainabilityDrop()]),
+    }),
+  );
+  const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
+  expect(cards[0].classList.contains("mi-card")).toBe(true);
+  const sentences = [...cards[0].querySelectorAll(".mi-sentence")].map((node) => node.textContent);
+  expect(sentences).toEqual([
+    "1 healthy file, 1 fair and 1 fragile — none critical.",
+    "The branch makes 1 of them harder to maintain: DiscordWebhookChannel.php (96 → 53).",
+  ]);
+  const grains = [...cards[0].querySelectorAll<HTMLElement>(".mi-grain")];
+  expect(grains.map((grain) => grain.className)).toEqual([
+    "mi-grain mi-fragile dropped",
+    "mi-grain mi-correct",
+    "mi-grain mi-sain",
+  ]);
+  grains[0].click();
+  expect(opened).toEqual([["app/Channels/DiscordWebhookChannel.php", undefined]]);
+});
+
+it("no maintainability card while the scores compute, or when nothing is scored", () => {
+  expect(renderView(loaded({ scores: null })).container.querySelector(".mi-card")).toBeNull();
+  const unscored = renderView(loaded({ scores: [riskScore({ onBranch: true, maintainability: null })] })).container;
+  expect(unscored.querySelector(".mi-card")).toBeNull();
 });

@@ -545,6 +545,7 @@ function renderSurface(): void {
     scores: surfaceScores,
     details: surfaceDetails,
     beacon: currentBeacon(),
+    review: surfaceReview,
   });
 }
 

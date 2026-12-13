@@ -4,8 +4,8 @@
  * reading the rest. Templates run in English here (the test locale).
  */
 import { expect, it } from "vitest";
-import { branchBeacon, buildBulletin, commonPlace, phraseText } from "../src/bulletin";
-import { contractAnalysis, contractChange, dependencyChange } from "./fixtures";
+import { bandOf, branchBeacon, branchMaintainability, buildBulletin, commonPlace, gatheringPlace, phraseText } from "../src/bulletin";
+import { contractAnalysis, contractChange, dependencyChange, maintainabilityDrop, review } from "./fixtures";
 import { riskScore } from "./fixtures";
 
 const branch = [
@@ -156,4 +156,61 @@ it("an amber beacon names the changed defaults only; a green one names nobody", 
 it("a lone calm file is said in the singular", () => {
   const phrases = buildBulletin([branch[0], branch[branch.length - 1]]);
   expect(phraseText(phrases[phrases.length - 1])).toBe("The other file is calm: nothing crosses the thresholds.");
+});
+
+// ---------------------------------------------------------------- maintainability
+
+const text = (spans: { text: string }[] | null) => (spans ?? []).map((span) => span.text).join("");
+
+it("names the four bands at the popover's thresholds", () => {
+  expect([20, 39.9, 40, 64.9, 65, 84.9, 85, 110].map(bandOf)).toEqual([
+    "critique", "critique", "fragile", "fragile", "correct", "correct", "sain", "sain",
+  ]);
+});
+
+it("says the real branch's state, and where its fragile files gather", () => {
+  const card = branchMaintainability(branch, null)!;
+  // Five fragile files (MI under 65) out of nine, three of them in Http/Controllers.
+  expect(text(card.state)).toBe(
+    "1 healthy file, 3 fair and 5 fragile — none critical. The fragile ones gather in Controllers.",
+  );
+  expect(card.drops).toBeNull();
+  expect(card.grains.map((grain) => grain.band)).toEqual([
+    "fragile", "fragile", "fragile", "fragile", "fragile", "correct", "correct", "correct", "sain",
+  ]);
+  // Worst band first, lowest value first within it.
+  expect(card.grains[0].file).toBe("app/Channels/DiscordWebhookChannel.php");
+});
+
+it("names the critical files, and the drops against the base, widest drop first", () => {
+  const card = branchMaintainability(
+    [
+      riskScore({ file: "app/A.php", onBranch: true, maintainability: 30 }),
+      riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, maintainability: 52.85 }),
+      riskScore({ file: "app/C.php", onBranch: true, maintainability: 90 }),
+    ],
+    review([maintainabilityDrop(), { ...maintainabilityDrop(), file: "app/A.php", before: 45, after: 30 }]),
+  )!;
+  expect(text(card.state)).toBe("1 healthy file and 1 fragile — including 1 critical: A.php.");
+  expect(text(card.drops)).toBe(
+    "The branch makes 2 of them harder to maintain: DiscordWebhookChannel.php (96 → 53) and A.php (45 → 30).",
+  );
+});
+
+it("a branch without fragile or critical files says so in one sentence", () => {
+  const card = branchMaintainability([riskScore({ onBranch: true, maintainability: 90 })], null)!;
+  expect(text(card.state)).toBe("The file is healthy or fair — nothing to watch.");
+});
+
+it("finds where the fragile files gather, only when at least half of them do", () => {
+  expect(
+    gatheringPlace([
+      "app/Http/Controllers/Blog/A.php",
+      "app/Http/Controllers/Forum/B.php",
+      "app/Http/Controllers/C.php",
+      "app/Models/D.php",
+    ]),
+  ).toBe("Controllers");
+  expect(gatheringPlace(["app/A/x.php", "app/B/y.php", "app/C/z.php"])).toBeNull();
+  expect(gatheringPlace(["app/A/x.php", "app/A/y.php"])).toBeNull();
 });

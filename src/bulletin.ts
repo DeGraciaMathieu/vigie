@@ -189,3 +189,95 @@ export function branchBeacon(
 
   return { state: "ok", reason: t.beaconOk(branch.length), culprits: [] };
 }
+
+// ---------------------------------------------------------------- maintainability
+
+/** The maintainability bands, worst first: the popover's thresholds, now named. */
+export type Band = "critique" | "fragile" | "correct" | "sain";
+export const BANDS: Band[] = ["critique", "fragile", "correct", "sain"];
+
+export function bandOf(mi: number): Band {
+  return mi < 40 ? "critique" : mi < 65 ? "fragile" : mi < 85 ? "correct" : "sain";
+}
+
+/** A branch file as one grain of the card: its band, its value, and whether the branch made it worse. */
+export interface Grain {
+  file: string;
+  mi: number;
+  band: Band;
+  /** The value at the merge-base, when the branch lowered it past a threshold. */
+  before: number | null;
+}
+
+export interface Maintainability {
+  /** Worst band first, then lowest value first: the eye meets the problems first. */
+  grains: Grain[];
+  /** The state sentence, always. */
+  state: BulletinSpan[];
+  /** The movement sentence, only when the branch made some files harder to maintain. */
+  drops: BulletinSpan[] | null;
+}
+
+/** How many dropped files the movement sentence names before counting the rest. */
+const DROPS_NAMED = 3;
+
+/**
+ * The deepest folder (below the top level) holding at least half of the
+ * fragile files — "the fragile ones gather in Controllers" — or nothing.
+ */
+export function gatheringPlace(files: string[]): string | null {
+  if (files.length < 3) return null;
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    const segments = file.split("/").slice(0, -1);
+    for (let depth = 2; depth <= segments.length; depth++) {
+      const place = segments.slice(0, depth).join("/");
+      counts.set(place, (counts.get(place) ?? 0) + 1);
+    }
+  }
+  let best: string | null = null;
+  for (const [place, count] of counts) {
+    if (count * 2 < files.length) continue;
+    if (best === null || place.split("/").length > best.split("/").length) best = place;
+  }
+  return best === null ? null : best.slice(best.lastIndexOf("/") + 1);
+}
+
+export function branchMaintainability(branch: RiskScore[], review: Review | null): Maintainability | null {
+  const before = new Map<string, number>();
+  for (const finding of review?.regressions ?? []) {
+    if (finding.rule === "maintainability-regression" && finding.before !== null) before.set(finding.file, finding.before);
+  }
+  const grains: Grain[] = branch
+    .filter((score) => score.maintainability !== null)
+    .map((score) => {
+      const mi = score.maintainability as number;
+      return { file: score.file, mi, band: bandOf(mi), before: before.get(score.file) ?? null };
+    })
+    .sort((a, b) => BANDS.indexOf(a.band) - BANDS.indexOf(b.band) || a.mi - b.mi);
+  if (grains.length === 0) return null;
+
+  const count = (band: Band) => grains.filter((grain) => grain.band === band).length;
+  const fragile = grains.filter((grain) => grain.band === "fragile").map((grain) => grain.file);
+  const critical = grains.filter((grain) => grain.band === "critique").map((grain) => basename(grain.file));
+  const state =
+    count("fragile") + count("critique") === 0
+      ? t.miCalm(grains.length)
+      : t.miState(count("sain"), count("correct"), count("fragile"), critical, gatheringPlace(fragile));
+
+  const dropped = grains
+    .filter((grain) => grain.before !== null && grain.before > grain.mi)
+    .sort((a, b) => (b.before as number) - b.mi - ((a.before as number) - a.mi));
+  const drops =
+    dropped.length === 0
+      ? null
+      : t.miDrops(
+          dropped.length,
+          dropped.slice(0, DROPS_NAMED).map((grain) => ({
+            file: basename(grain.file),
+            before: Math.round(grain.before as number),
+            after: Math.round(grain.mi),
+          })),
+        );
+  return { grains, state, drops };
+}

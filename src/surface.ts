@@ -1,5 +1,6 @@
-import type { DependencyChange, RiskScore } from "./api";
-import { buildBulletin, phraseText, type Beacon, type Culprit } from "./bulletin";
+import type { DependencyChange, Review, RiskScore } from "./api";
+import { branchMaintainability, buildBulletin, phraseText, type Beacon, type Culprit } from "./bulletin";
+import type { BulletinSpan } from "./i18n";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
@@ -37,6 +38,8 @@ export interface SurfaceData {
   details: boolean;
   /** The quarter-second verdict; null while the instruments still read. */
   beacon: Beacon | null;
+  /** ast-metrics' review, for the maintainability card's movement sentence. */
+  review: Review | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -133,6 +136,7 @@ export class SurfaceView {
         h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
         this.beaconCard(surface.beacon),
+        this.maintainabilityCard(surface.scores, surface.review),
         this.bulletinCard(surface.scores),
         // The analysis always runs (the sidebar dots and the tab count live on
         // it); the settings flag only decides whether the cards are displayed.
@@ -211,6 +215,42 @@ export class SurfaceView {
       this.renderWith();
     });
     return [list, more];
+  }
+
+  // ---------------------------------------------------------------- maintainability
+
+  /** One sentence for the state, one for what the branch made worse, one grain per file. */
+  private maintainabilityCard(scores: RiskScore[] | null, review: Review | null): HTMLElement | null {
+    if (scores === null) return null;
+    const branch = scores.filter((score) => score.onBranch);
+    const card = branchMaintainability(branch, review);
+    if (card === null) return null;
+
+    const grains = h("div", { class: "mi-grains", role: "group", "aria-label": t.miTitle });
+    card.grains.forEach((grain, index) => {
+      if (index > 0 && card.grains[index - 1].band !== grain.band) grains.append(h("span", { class: "mi-grain-gap" }));
+      const dropped = grain.before !== null && grain.before > grain.mi;
+      const button = h("button", {
+        class: `mi-grain mi-${grain.band}${dropped ? " dropped" : ""}`,
+        title: t.miGrain(grain.file, grain.mi, dropped ? grain.before : null),
+        "aria-label": t.miGrain(grain.file, grain.mi, dropped ? grain.before : null),
+      });
+      button.addEventListener("click", () => this.callbacks.onOpen(grain.file));
+      grains.append(button);
+    });
+
+    return h(
+      "section",
+      { class: "surface-card mi-card" },
+      h("h3", {}, t.miTitle),
+      h("p", { class: "mi-sentence" }, ...this.spans(card.state)),
+      card.drops ? h("p", { class: "mi-sentence" }, ...this.spans(card.drops)) : null,
+      grains,
+    );
+  }
+
+  private spans(spans: BulletinSpan[]): (HTMLElement | string)[] {
+    return spans.map((span) => (span.tone ? h("span", { class: `bt-${span.tone}` }, span.text) : span.text));
   }
 
   // ---------------------------------------------------------------- bulletin
