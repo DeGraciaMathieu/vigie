@@ -1,15 +1,20 @@
-import type { DependencyChange, Review, RiskScore } from "./api";
-import { BANDS, branchMaintainability, buildBulletin, phraseText, type Beacon, type Culprit } from "./bulletin";
+import type { DependencyChange, RiskScore } from "./api";
+import { buildBulletin, phraseText } from "./bulletin";
 import type { ChangeIndex } from "./changes";
 import type { ContractAnalysis, ContractChange } from "./declarations";
 import { h } from "./dom";
-import { t } from "./i18n";
+import { t, type BulletinSpan } from "./i18n";
+import { eventsByFile, isDangerous, type BranchEvent, type Signal } from "./signal";
 
 /**
- * "Branch surface" view: what the branch changes for the rest of the project,
- * read before opening any file. Two sections: the contracts the changed files
- * expose (declarations compared as written) and the dependencies the manifests
- * declare. Each row opens its file, at the declaration when it has a line.
+ * "Branch surface" view, the Bulletin page: three answers, top to bottom.
+ * The signal (should I worry?), the events (what did the branch do?) and the
+ * terrain (where is the danger?) — the signal being where the other two meet.
+ * Every row opens its file, at the declaration when it has a line.
+ *
+ * Under them, behind a setting, the full contracts and dependencies: the
+ * contracts the changed files expose (declarations compared as written) and
+ * the dependencies the manifests declare.
  *
  * The contracts stay readable at agent-branch volume: filters by verdict,
  * widened members grouped by class, protected widenings folded away, and
@@ -35,10 +40,8 @@ export interface SurfaceData {
   scores: RiskScore[] | null;
   /** The settings flag: contracts and dependencies shown under the bulletin. */
   details: boolean;
-  /** The quarter-second verdict; null while the instruments still read. */
-  beacon: Beacon | null;
-  /** ast-metrics' review, for the maintainability card's movement sentence. */
-  review: Review | null;
+  /** The synthesis of events and terrain; null while the instruments still read. */
+  signal: Signal | null;
 }
 
 /** Heaviest first: a new dependency weighs more than a constraint that moved. */
@@ -101,8 +104,8 @@ function stripName(signature: string, qualified: string): string {
   return signature.replace(`${shortName(qualified)}(`, "(");
 }
 
-/** How many culprits the beacon names before "and N more". */
-const CULPRITS_SHOWN = 3;
+/** How many events the page lists before "and N more". */
+const EVENTS_SHOWN = 5;
 
 /** Folded by default: a protected widening is the subclasses' business only. */
 const foldable = (contract: ContractChange) => contract.kind === "widened" && contract.inherited;
@@ -115,8 +118,8 @@ export class SurfaceView {
   private showInherited = false;
   private readonly openGroups = new Set<string>();
   private readonly openPhrases = new Set<string>();
-  /** The beacon names its first culprits; the rest unfold on demand. */
-  private culpritsUnfolded = false;
+  /** The events list shows its first entries; the rest unfold on demand. */
+  private eventsUnfolded = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -134,9 +137,9 @@ export class SurfaceView {
         { class: "surface-inner" },
         h("div", { class: "surface-header" }, h("h2", {}, t.surfaceTitle), closeButton),
         h("p", { class: "surface-summary" }, t.surfaceSummary(changes.data?.base ?? null)),
-        this.beaconCard(surface.beacon),
-        this.maintainabilityLandscape(surface.scores, surface.review),
-        this.bulletinCard(surface.scores),
+        this.signalCard(surface.signal),
+        this.eventsCard(surface.signal),
+        this.terrainCard(surface.scores, surface.signal),
         // The analysis always runs (the sidebar dots and the tab count live on
         // it); the settings flag only decides whether the cards are displayed.
         surface.details
@@ -162,106 +165,106 @@ export class SurfaceView {
 
   private renderWith: () => void = () => {};
 
-  // ---------------------------------------------------------------- beacon
+  // ---------------------------------------------------------------- signal
 
-  /** The quarter-second read: a color, a word, the reason. */
-  private beaconCard(beacon: Beacon | null): HTMLElement {
+  /** Should I worry? A color, a word, and the crossing that decided it. */
+  private signalCard(signal: Signal | null): HTMLElement {
     const WORDS = {
-      ok: () => t.beaconOkWord,
-      watch: () => t.beaconWatchWord,
-      break: () => t.beaconBreakWord,
+      none: () => t.beaconOkWord,
+      weak: () => t.beaconWatchWord,
+      strong: () => t.beaconBreakWord,
     };
     return h(
       "div",
-      { class: `surface-beacon beacon-${beacon?.state ?? "pending"}`, role: "status" },
+      { class: `surface-beacon beacon-${signal?.level ?? "pending"}`, role: "status" },
       h("span", { class: "beacon-lamp", "aria-hidden": "true" }),
       h(
         "div",
         { class: "beacon-body" },
-        h("div", { class: "beacon-word" }, beacon ? WORDS[beacon.state]() : t.beaconPendingWord),
-        h("div", { class: "beacon-why" }, beacon?.reason ?? t.beaconPending),
-        ...this.culpritRows(beacon?.culprits ?? []),
+        h("div", { class: "beacon-word" }, signal ? WORDS[signal.level]() : t.beaconPendingWord),
+        h("div", { class: "beacon-why" }, ...(signal ? this.spans(signal.reason) : [t.beaconPending])),
       ),
     );
   }
 
-  /** Where it happens: the declarations behind the verdict, each one a click away. */
-  private culpritRows(culprits: Culprit[]): HTMLElement[] {
-    if (culprits.length === 0) return [];
-    const shown = this.culpritsUnfolded ? culprits : culprits.slice(0, CULPRITS_SHOWN);
-    const list = h(
-      "ul",
-      { class: "beacon-culprits" },
-      ...shown.map((culprit) => {
-        const row = h(
-          "button",
-          { class: "beacon-culprit", title: t.beaconOpen(culprit.file, culprit.line) },
-          h("span", { class: "beacon-culprit-name" }, culprit.name),
-          culprit.cause ? h("span", { class: "beacon-culprit-cause" }, t.cause[culprit.cause]) : null,
-          culprit.values !== null
-            ? h("span", { class: "beacon-culprit-reach" }, `${culprit.values.before} → ${culprit.values.after}`)
-            : culprit.dependents !== null && culprit.dependents > 0
-              ? h("span", { class: "beacon-culprit-reach" }, t.dependentsCount(culprit.dependents))
-              : null,
-        );
-        row.addEventListener("click", () => this.callbacks.onOpen(culprit.file, culprit.line ?? undefined));
-        return h("li", {}, row);
-      }),
-    );
-    const rest = culprits.length - CULPRITS_SHOWN;
-    if (rest <= 0) return [list];
-    const more = h("button", { class: "beacon-more" }, this.culpritsUnfolded ? t.beaconFold : t.beaconMore(rest));
-    more.addEventListener("click", () => {
-      this.culpritsUnfolded = !this.culpritsUnfolded;
-      this.renderWith();
-    });
-    return [list, more];
+  private spans(spans: BulletinSpan[]): (HTMLElement | string)[] {
+    return spans.map((span) => (span.tone ? h("span", { class: `bt-${span.tone}` }, span.text) : span.text));
   }
 
-  // ---------------------------------------------------------------- maintainability
+  // ---------------------------------------------------------------- events
 
-  /** The landscape: one grain per scored file, worst first, and the counts on the same line. */
-  private maintainabilityLandscape(scores: RiskScore[] | null, review: Review | null): HTMLElement | null {
-    if (scores === null) return null;
-    const landscape = branchMaintainability(scores.filter((score) => score.onBranch), review);
-    if (landscape === null) return null;
-
-    const grains = h("div", { class: "mi-grains", role: "group", "aria-label": t.miTitle });
-    landscape.grains.forEach((grain, index) => {
-      if (index > 0 && landscape.grains[index - 1].band !== grain.band) grains.append(h("span", { class: "mi-grain-gap" }));
-      const label = t.miGrain(grain.file, grain.mi, grain.before);
-      const button = h("button", {
-        class: `mi-grain mi-${grain.band}${grain.before !== null ? " dropped" : ""}`,
-        title: label,
-        "aria-label": label,
+  /** What did the branch do? Each event on its ground, strongest first. */
+  private eventsCard(signal: Signal | null): HTMLElement | null {
+    if (signal === null) return null;
+    const events = signal.events;
+    const shown = this.eventsUnfolded ? events : events.slice(0, EVENTS_SHOWN);
+    const rows = shown.map((event) => this.eventRow(event));
+    const rest = events.length - EVENTS_SHOWN;
+    let more: HTMLElement | null = null;
+    if (rest > 0) {
+      more = h("button", { class: "beacon-more" }, this.eventsUnfolded ? t.beaconFold : t.beaconMore(rest));
+      more.addEventListener("click", () => {
+        this.eventsUnfolded = !this.eventsUnfolded;
+        this.renderWith();
       });
-      button.addEventListener("click", () => this.callbacks.onOpen(grain.file));
-      grains.append(button);
-    });
-    // Best band first in words: the legend reads like a sentence, the grains like a scale.
-    const legend = [...BANDS]
-      .reverse()
-      .filter((band) => landscape.counts[band] > 0)
-      .map((band) => t.miBand[band](landscape.counts[band]))
-      .join(" · ");
-    return h("div", { class: "mi-landscape" }, grains, h("span", { class: "mi-legend" }, legend));
+    }
+    return h(
+      "section",
+      { class: "surface-card events-card" },
+      this.blockHead(t.eventsTitle, t.eventsSubtitle),
+      ...(events.length === 0 ? [h("p", { class: "surface-message" }, t.eventsEmpty)] : rows),
+      more,
+    );
   }
 
-  // ---------------------------------------------------------------- bulletin
+  private eventRow(event: BranchEvent): HTMLElement {
+    const value =
+      event.values !== null
+        ? `${event.values.before} → ${event.values.after}`
+        : event.kind === "dependency"
+          ? event.detail ?? ""
+          : event.dependents !== null && event.dependents > 0
+            ? t.dependentsCount(event.dependents)
+            : "";
+    const row = h(
+      "button",
+      { class: `event-row event-${event.weight}`, title: t.beaconOpen(event.file, event.line), "data-name": event.name },
+      h("span", { class: "beacon-culprit-name" }, event.name),
+      event.cause ? h("span", { class: "beacon-culprit-cause" }, t.cause[event.cause]) : null,
+      event.terrain
+        ? h("span", { class: `terrain-tag${isDangerous(event.terrain) ? " danger" : ""}` }, t.terrainTag[event.terrain])
+        : null,
+      value ? h("span", { class: "beacon-culprit-reach" }, value) : null,
+    );
+    row.addEventListener("click", () => this.callbacks.onOpen(event.file, event.line ?? undefined));
+    return row;
+  }
 
-  /** The branch read as sentences, before anything else: the page's opening. */
-  private bulletinCard(scores: RiskScore[] | null): HTMLElement {
+  private blockHead(title: string, subtitle: string, action: HTMLElement | null = null): HTMLElement {
+    return h(
+      "div",
+      { class: "block-head" },
+      h("h3", {}, title),
+      h("span", { class: "block-subtitle" }, subtitle),
+      action,
+    );
+  }
+
+  // ---------------------------------------------------------------- terrain
+
+  /** Where is the danger? The bulletin's sentences. */
+  private terrainCard(scores: RiskScore[] | null, signal: Signal | null): HTMLElement {
     const numbers = h("button", { class: "stats-toggle" }, t.bulletinToggleNumbers);
     numbers.addEventListener("click", () => this.callbacks.onNumbers());
     return h(
       "section",
-      { class: "surface-card" },
-      h("div", { class: "bulletin-head" }, h("h3", {}, t.bulletinTitle), numbers),
-      ...this.bulletinRows(scores),
+      { class: "surface-card terrain-card" },
+      this.blockHead(t.terrainTitle, t.terrainSubtitle, numbers),
+      ...this.bulletinRows(scores, eventsByFile(signal)),
     );
   }
 
-  private bulletinRows(scores: RiskScore[] | null): HTMLElement[] {
+  private bulletinRows(scores: RiskScore[] | null, events: Map<string, BranchEvent>): HTMLElement[] {
     if (scores === null) return [h("p", { class: "surface-message" }, t.statsPending)];
     const branch = scores.filter((score) => score.onBranch).sort((a, b) => b.score - a.score);
     if (branch.length === 0) return [h("p", { class: "surface-message" }, t.bulletinEmpty)];
@@ -275,6 +278,8 @@ export class SurfaceView {
         entry.pillLevel === "low"
           ? h("span", { class: "risk-score" }, entry.pill)
           : h("span", { class: `risk-score risk-pill risk-${entry.pillLevel}` }, entry.pill);
+      // A sentence about a file the branch acted on carries that event: where the two blocks meet.
+      const touched = several ? undefined : events.get(entry.files[0].file);
       const row = h(
         "button",
         {
@@ -282,13 +287,11 @@ export class SurfaceView {
           title: several ? phraseText(entry) : `${phraseText(entry)} — ${entry.files[0].file}`,
           "aria-expanded": several ? String(open) : undefined,
         },
-        h("span", { class: "bulletin-chevron" }, several ? "▶" : ""),
         pill,
-        h(
-          "span",
-          { class: "bulletin-text" },
-          ...entry.spans.map((span) => (span.tone ? h("span", { class: `bt-${span.tone}` }, span.text) : span.text)),
-        ),
+        h("span", { class: "bulletin-text" }, ...this.spans(entry.spans)),
+        touched ? h("span", { class: "event-tag" }, t.eventTag[touched.kind]) : null,
+        // Only a sentence that unfolds carries a chevron, at its end: the pills stay on the edge.
+        several ? h("span", { class: "bulletin-chevron" }, "▶") : null,
       );
       row.addEventListener("click", () => {
         if (!several) {

@@ -5,8 +5,9 @@
  */
 import { beforeEach, expect, it } from "vitest";
 import { ChangeIndex } from "../src/changes";
+import type { BranchEvent } from "../src/signal";
 import { SurfaceView, type SurfaceData } from "../src/surface";
-import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, maintainabilityDrop, review, riskScore } from "./fixtures";
+import { contractAnalysis, contractChange, dependencyChange, fileChange, gitChanges, riskScore } from "./fixtures";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -17,8 +18,7 @@ const loaded = (surface: Partial<SurfaceData>): SurfaceData => ({
   contracts: contractAnalysis([]),
   scores: [],
   details: true,
-  beacon: { state: "ok", reason: "nothing the instruments see.", culprits: [] },
-  review: null,
+  signal: { level: "none", reason: [{ text: "nothing the instruments see." }], events: [] },
   ...surface,
 });
 
@@ -52,15 +52,16 @@ it("opens with the bulletin, before the contracts; its button leads to the numbe
       contracts: contractAnalysis([contractChange()]),
     }),
   );
-  // The maintainability card sits between the beacon and the bulletin.
+  // Signal, events, terrain — then, behind the setting, the contracts.
   const cards = [...container.querySelectorAll<HTMLElement>(".surface-card")];
-  expect(cards[0].querySelector(".bulletin-phrase")).not.toBeNull();
-  expect(cards[1].textContent).toContain("Contracts");
-  const phrase = cards[0].querySelector<HTMLElement>(".bulletin-phrase")!;
+  expect(cards[0].classList.contains("events-card")).toBe(true);
+  expect(cards[1].classList.contains("terrain-card")).toBe(true);
+  expect(cards[2].textContent).toContain("Contracts");
+  const phrase = cards[1].querySelector<HTMLElement>(".bulletin-phrase")!;
   expect(phrase.textContent).toContain("concentrates the branch's risk");
   phrase.click();
   expect(opened).toEqual([["src/risky.ts", undefined]]);
-  cards[0].querySelector<HTMLElement>(".stats-toggle")!.click();
+  cards[1].querySelector<HTMLElement>(".stats-toggle")!.click();
   expect(numbers()).toBe(1);
 });
 
@@ -84,9 +85,9 @@ it("a grouped sentence unfolds its files instead of opening one", () => {
 
 it("says when the scores still compute, and when no branch file is scored", () => {
   const pending = renderView(loaded({ scores: null })).container;
-  expect(pending.querySelector(".surface-card")!.textContent).toContain("computing");
+  expect(pending.querySelector(".terrain-card")!.textContent).toContain("computing");
   const empty = renderView(loaded({ scores: [riskScore({ onBranch: false })] })).container;
-  expect(empty.querySelector(".surface-card")!.textContent).toContain("No branch file is scored");
+  expect(empty.querySelector(".terrain-card")!.textContent).toContain("No branch file is scored");
 });
 
 // ---------------------------------------------------------------- contracts
@@ -289,7 +290,7 @@ it("a dependency row opens its manifest, without a line", () => {
 // ---------------------------------------------------------------- states
 
 it("each section says when it is still reading, empty, or failed", () => {
-  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, beacon: null, review: null }).container;
+  const pending = renderView({ dependencies: null, contracts: null, scores: null, details: true, signal: null }).container;
   const messages = [...pending.querySelectorAll<HTMLElement>(".surface-message")].map((node) => node.textContent);
   expect(messages[0]).toContain("computing");
   expect(messages[1]).toContain("declarations");
@@ -299,12 +300,12 @@ it("each section says when it is still reading, empty, or failed", () => {
   expect(empty.textContent).toContain("No contract change");
   expect(empty.textContent).toContain("No dependency change");
 
-  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, beacon: { state: "ok", reason: ".", culprits: [] }, review: null }).container;
+  const failed = renderView({ dependencies: [], dependencyError: "boom", contracts: contractAnalysis([]), contractError: "crack", scores: [], details: true, signal: { level: "none", reason: [], events: [] } }).container;
   expect(failed.textContent).toContain("boom");
   expect(failed.textContent).toContain("crack");
 });
 
-it("without the details flag, the branch view is the bulletin alone", () => {
+it("without the details flag, the page is the signal, the events and the terrain alone", () => {
   const { container } = renderView(
     loaded({
       details: false,
@@ -314,112 +315,102 @@ it("without the details flag, the branch view is the bulletin alone", () => {
     }),
   );
   expect(container.querySelector(".bulletin-phrase")).not.toBeNull();
-  expect(container.querySelectorAll(".surface-card").length).toBe(1);
+  expect([...container.querySelectorAll(".surface-card")].map((card) => card.className)).toEqual([
+    "surface-card events-card",
+    "surface-card terrain-card",
+  ]);
   expect(container.textContent).not.toContain("Contracts");
   expect(container.querySelector(".surface-scope")).toBeNull();
 });
 
-it("the beacon opens the page: a color, a word, the reason — and an honest pending state", () => {
-  const broken = renderView(
-    loaded({ beacon: { state: "break", reason: "2 breaking contracts — 9 dependent files to check.", culprits: [] } }),
-  ).container;
-  const beacon = broken.querySelector<HTMLElement>(".surface-beacon")!;
-  expect(beacon.className).toContain("beacon-break");
-  expect(beacon.querySelector(".beacon-word")!.textContent).toBe("Strong signals");
-  expect(beacon.querySelector(".beacon-why")!.textContent).toContain("9 dependent files");
+// ---------------------------------------------------------------- signal, events, terrain
 
-  const pending = renderView(loaded({ beacon: null })).container;
+const event = (overrides: Partial<BranchEvent> = {}): BranchEvent => ({
+  kind: "drop",
+  name: "DiscordWebhookChannel.php",
+  file: "app/Channels/DiscordWebhookChannel.php",
+  line: null,
+  cause: "mi-drop",
+  terrain: "foyer",
+  dependents: 1,
+  values: { before: 96, after: 53 },
+  detail: null,
+  weight: "strong",
+  ...overrides,
+});
+
+it("the signal opens the page: a color, a word, the crossing — and an honest pending state", () => {
+  const strong = renderView(
+    loaded({
+      signal: {
+        level: "strong",
+        reason: [{ text: "DiscordWebhookChannel.php", tone: "file" }, { text: ", already the branch's hotspot, loses 43 points of maintainability." }],
+        events: [event()],
+      },
+    }),
+  ).container;
+  const signal = strong.querySelector<HTMLElement>(".surface-beacon")!;
+  expect(signal.className).toContain("beacon-strong");
+  expect(signal.querySelector(".beacon-word")!.textContent).toBe("Strong signals");
+  expect(signal.querySelector(".beacon-why")!.textContent).toBe(
+    "DiscordWebhookChannel.php, already the branch's hotspot, loses 43 points of maintainability.",
+  );
+
+  const pending = renderView(loaded({ signal: null })).container;
   expect(pending.querySelector(".surface-beacon")!.className).toContain("beacon-pending");
   expect(pending.querySelector(".beacon-word")!.textContent).toBe("Still reading");
+  expect(pending.querySelector(".events-card")).toBeNull();
 });
 
-it("the beacon names its culprits, three at most before unfolding, each one opening its declaration", () => {
-  const culprit = (name: string, dependents: number, line: number | null = 10) => ({
-    name,
-    file: `app/${name.split("::")[0]}.php`,
-    line,
-    cause: "type" as const,
-    dependents,
-    values: null,
-  });
-  const { container, opened } = renderView(
-    loaded({
-      beacon: {
-        state: "break",
-        reason: "4 breaking contracts.",
-        culprits: [culprit("Invoice::total", 9, 48), culprit("Repo::findPaid", 5), culprit("Pdf::compile", 2, null), culprit("Topic::lock", 1)],
-      },
-    }),
-  );
-  const names = () => [...container.querySelectorAll(".beacon-culprit-name")].map((node) => node.textContent);
-  expect(names()).toEqual(["Invoice::total", "Repo::findPaid", "Pdf::compile"]);
-  const first = container.querySelector<HTMLElement>(".beacon-culprit")!;
-  expect(first.textContent).toContain("type changed");
-  expect(first.textContent).toContain("9 dependents");
-  first.click();
-  expect(opened).toEqual([["app/Invoice.php", 48]]);
+it("the events say what the branch did, each on its ground, five before unfolding", () => {
+  const events = [
+    event(),
+    event({ name: "PostCommentController.php", file: "app/Http/PostCommentController.php", terrain: "calme", values: { before: 65, after: 59 }, weight: "weak" }),
+    event({ kind: "broken", name: "Invoice::total", file: "app/Models/Invoice.php", line: 48, cause: "type", terrain: "calme", dependents: 9, values: null }),
+    event({ kind: "default", name: "Money::format", file: "app/Models/Money.php", cause: "default", terrain: "calme", dependents: 0, values: null, weight: "weak" }),
+    event({ kind: "regression", name: "Topic.php", file: "app/Models/Topic.php", cause: "quality", terrain: "calme", values: null, weight: "weak" }),
+    event({ kind: "dependency", name: "dompdf/dompdf", file: "composer.json", cause: "dep-added", terrain: null, dependents: null, values: null, detail: "^2.0", weight: "weak" }),
+  ];
+  const { container, opened } = renderView(loaded({ signal: { level: "strong", reason: [], events } }));
+  const card = container.querySelector<HTMLElement>(".events-card")!;
+  const rows = () => [...card.querySelectorAll<HTMLElement>(".event-row")];
+  expect(rows()).toHaveLength(5);
+  expect(rows()[0].textContent).toContain("maintainability drops");
+  expect(rows()[0].querySelector(".terrain-tag.danger")!.textContent).toBe("hotspot");
+  expect(rows()[0].querySelector(".beacon-culprit-reach")!.textContent).toBe("96 → 53");
+  expect(rows()[1].className).toContain("event-weak");
+  expect(rows()[1].querySelector(".terrain-tag")!.textContent).toBe("calm");
+  expect(rows()[2].querySelector(".beacon-culprit-reach")!.textContent).toBe("9 dependents");
 
-  const more = container.querySelector<HTMLElement>(".beacon-more")!;
-  expect(more.textContent).toBe("and 1 more");
-  more.click();
-  expect(names()).toHaveLength(4);
-  // A removed declaration opens its file without a line.
-  container.querySelectorAll<HTMLElement>(".beacon-culprit")[2].click();
-  expect(opened[1]).toEqual(["app/Pdf.php", undefined]);
+  rows()[2].click();
+  expect(opened).toEqual([["app/Models/Invoice.php", 48]]);
+
+  card.querySelector<HTMLElement>(".beacon-more")!.click();
+  const all = [...container.querySelectorAll<HTMLElement>(".events-card .event-row")];
+  expect(all).toHaveLength(6);
+  // A dependency has no ground: its constraint stands where a value would.
+  expect(all[5].querySelector(".terrain-tag")).toBeNull();
+  expect(all[5].querySelector(".beacon-culprit-reach")!.textContent).toBe("^2.0");
 });
 
-it("the maintainability landscape sits under the beacon: one grain per file, worst first, a one-line legend", () => {
-  const { container, opened } = renderView(
-    loaded({
-      scores: [
-        riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, maintainability: 53 }),
-        riskScore({ file: "app/Models/User.php", onBranch: true, maintainability: 81 }),
-        riskScore({ file: "app/Console/Kernel.php", onBranch: true, maintainability: 105 }),
-        riskScore({ file: "app/Context.php", onBranch: false, maintainability: 20 }),
-      ],
-      review: review([maintainabilityDrop()]),
-    }),
-  );
-  const landscape = container.querySelector<HTMLElement>(".mi-landscape")!;
-  expect(landscape.previousElementSibling!.classList.contains("surface-beacon")).toBe(true);
-  expect(landscape.querySelector(".mi-legend")!.textContent).toBe("1 healthy · 1 fair · 1 fragile");
-  const grains = [...landscape.querySelectorAll<HTMLElement>(".mi-grain")];
-  expect(grains.map((grain) => grain.className)).toEqual([
-    "mi-grain mi-fragile dropped",
-    "mi-grain mi-correct",
-    "mi-grain mi-sain",
-  ]);
-  expect(grains[0].title).toContain("96 before the branch");
-  grains[0].click();
-  expect(opened).toEqual([["app/Channels/DiscordWebhookChannel.php", undefined]]);
+it("no event, said plainly", () => {
+  const { container } = renderView(loaded({ signal: { level: "none", reason: [], events: [] } }));
+  expect(container.querySelector(".events-card")!.textContent).toContain("No event.");
 });
 
-it("no maintainability landscape while the scores compute, or when nothing is scored", () => {
-  expect(renderView(loaded({ scores: null })).container.querySelector(".mi-landscape")).toBeNull();
-  const unscored = renderView(loaded({ scores: [riskScore({ onBranch: true, maintainability: null })] })).container;
-  expect(unscored.querySelector(".mi-landscape")).toBeNull();
-});
-
-it("a sharp drop shows its values where a contract shows its reach", () => {
+it("the terrain holds the bulletin; a sentence the branch acted on carries its event", () => {
   const { container } = renderView(
     loaded({
-      beacon: {
-        state: "break",
-        reason: "1 sharp maintainability drop.",
-        culprits: [
-          {
-            name: "DiscordWebhookChannel.php",
-            file: "app/Channels/DiscordWebhookChannel.php",
-            line: null,
-            cause: "mi-drop",
-            dependents: null,
-            values: { before: 96, after: 53 },
-          },
-        ],
-      },
+      scores: [
+        riskScore({ file: "app/Channels/DiscordWebhookChannel.php", onBranch: true, hotspot: 1, maintainability: 53 }),
+        riskScore({ file: "app/Console/Kernel.php", onBranch: true, maintainability: 105 }),
+      ],
+      signal: { level: "strong", reason: [], events: [event()] },
     }),
   );
-  const row = container.querySelector<HTMLElement>(".beacon-culprit")!;
-  expect(row.querySelector(".beacon-culprit-cause")!.textContent).toBe("maintainability drops");
-  expect(row.querySelector(".beacon-culprit-reach")!.textContent).toBe("96 → 53");
+  const terrain = container.querySelector<HTMLElement>(".terrain-card")!;
+  expect(terrain.querySelector(".mi-grain, .mi-landscape")).toBeNull();
+  const phrase = terrain.querySelector<HTMLElement>(".bulletin-phrase")!;
+  expect(phrase.textContent).toContain("DiscordWebhookChannel.php concentrates the branch's risk");
+  expect(phrase.querySelector(".event-tag")!.textContent).toBe("drop");
 });

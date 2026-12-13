@@ -4,7 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, type DependencyChange, type Review, type RiskScore, type WorkspaceInfo } from "./api";
 import { ChangeIndex, ChangesPanel, RiskIndex, STATUS_LABEL, lineStats, statusBadge } from "./changes";
 import { append, basename, formatSize, h, isMod, modKey, toast } from "./dom";
-import { branchBeacon, type Beacon } from "./bulletin";
+import { branchSignal, type Signal } from "./signal";
 import { analyzeContracts, type ContractAnalysis } from "./declarations";
 import { StatsView } from "./stats";
 import { SurfaceView } from "./surface";
@@ -351,21 +351,15 @@ async function loadReview(): Promise<void> {
   }
 }
 
-/** The beacon, recomputed whenever an instrument lands: dot, and open view. */
+/** The signal, recomputed whenever an instrument lands: the button's dot, and the open view. */
 function updateBeacon(): void {
-  const beacon = currentBeacon();
-  beaconDot.className = `beacon-dot${beacon ? ` beacon-dot-${beacon.state}` : ""}`;
+  const signal = currentSignal();
+  beaconDot.className = `beacon-dot${signal ? ` beacon-dot-${signal.level}` : ""}`;
   if (surfaceOpen) renderSurface();
 }
 
-function currentBeacon(): Beacon | null {
-  return branchBeacon(
-    surfaceScores,
-    surfaceContracts,
-    surfaceDependencies,
-    surfaceReview,
-    surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
-  );
+function currentSignal(): Signal | null {
+  return branchSignal(surfaceScores, surfaceContracts, surfaceDependencies, surfaceReview);
 }
 
 let surfaceToken = 0;
@@ -544,8 +538,7 @@ function renderSurface(): void {
     dependents: surfaceDependents === null ? undefined : (path) => surfaceDependents?.get(path) ?? null,
     scores: surfaceScores,
     details: surfaceDetails,
-    beacon: currentBeacon(),
-    review: surfaceReview,
+    signal: currentSignal(),
   });
 }
 
