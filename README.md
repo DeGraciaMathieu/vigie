@@ -10,11 +10,19 @@ what changed, and whether it's right.
 Vigie is a desktop app for that moment. It opens a project, shows what the branch
 changed, and lets you read it comfortably. It never edits a file.
 
-![Vigie showing the files a branch changed, the riskiest wearing its score, with the diff of the open file marked in the margin](docs/screenshots/changes.png)
+![Vigie's Overview of a branch: the verdict "Check first", naming the hotspot that lost 43 points of maintainability, what the branch did file by file, and where the risk lives in the project](docs/screenshots/overview.png)
 
 ## What it does
 
-**Start from the changes.** Vigie opens on what the branch changed since it left
+**Get the verdict first.** Vigie opens on the Overview of the branch. A verdict
+comes first (*Nothing to flag*, *Worth a look* or *Check first*) and names the
+files behind it. Below it, what the branch did: the maintainability that
+dropped, the default value that changed, the dependency that came in. Then where
+the risk lives: the branch's hotspot, a file half the project imports. The
+*Numbers* tab puts every file on a scatter plot of activity and complexity, with
+the table behind it.
+
+**Start from the changes.** The sidebar lists what the branch changed since it left
 `main`: committed work, uncommitted edits and new files. Each file shows its lines
 added and removed, and when the branch mixes committed and uncommitted work, a dot
 on the status badge marks what isn't committed yet.
@@ -47,11 +55,17 @@ a file the branch made more complex or harder to maintain carries its findings �
 the numbers before and after, the threshold they crossed, a suggestion — in a
 popover on its score.
 
-![The quality popover, opened from a file's risk score: the chain behind the score (hotspot × coupling weight), the maintainability drop, and three new functions grouped over the complexity threshold](docs/screenshots/quality.png)
-
 **Read the diff in place.** Changed lines are marked in the margin. Turn on
 *Old code* to see the removed lines right above the ones that replaced them.
 Jump from one change to the next with ⌥↓ and ⌥↑.
+
+**Review file by file.** *Mark reviewed* (⌘⏎) ticks the open file and opens the
+next one to review, riskiest first. The sidebar keeps count (`2 / 18 reviewed`)
+and the Overview's verdict calms down as you go. The mark remembers what you
+read: if the agent touches the file again, it comes back *to review*, tagged
+*retouched*. Marks live in the app's data, never in the project.
+
+![A file under review: its diff with the old code shown above the new, the Mark reviewed button, and two files already ticked in the sidebar (2 / 18 reviewed)](docs/screenshots/review.png)
 
 **Find your way around.** Go to any file with ⌘P, search the whole project with ⌘⇧F,
 and ⌘-click a class name to open its file.
